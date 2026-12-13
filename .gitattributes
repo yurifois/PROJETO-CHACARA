@@ -1,0 +1,2 @@
+# Preserve the bytes embedded by the standalone HTML builder.
+src/** -text

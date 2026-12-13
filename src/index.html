@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17241f">
+  <title>Chácara Fênix — Maquete 3D</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="#visao" aria-label="Chácara Fênix, voltar à visão geral">
+      <span class="emblem" aria-hidden="true">✦</span><span>Chácara Fênix</span>
+    </a>
+    <button type="button" id="fullscreen" class="outline" title="Tela cheia"><span aria-hidden="true">⛶</span> Tela cheia</button>
+  </header>
+  <main>
+    <section class="viewer" aria-label="Maquete interativa 3D">
+      <div id="stage" class="stage"></div>
+      <div id="loading" class="loading" role="status">Carregando a maquete…</div>
+      <button id="fullscreen-exit" class="fullscreen-exit" type="button" title="Sair da tela cheia" aria-label="Sair da tela cheia">×</button>
+      <div class="tools" aria-label="Controles da câmera">
+        <button id="zoom-in" type="button" title="Aproximar" aria-label="Aproximar">+</button>
+        <button id="zoom-out" type="button" title="Afastar" aria-label="Afastar">−</button>
+        <button id="reset" type="button" title="Restaurar vista" aria-label="Restaurar vista">↺</button>
+      </div>
+      <div class="light-switch" aria-label="Luz da cena">
+        <button type="button" data-light="day" aria-pressed="false">Dia</button>
+        <button type="button" data-light="gold" aria-pressed="true">Fim de tarde</button>
+      </div>
+    </section>
+    <nav id="areas" class="areas" aria-label="Vistas da chácara">
+      <button type="button" data-view="overview" aria-pressed="true">Visão geral</button>
+      <button type="button" data-view="pool" aria-pressed="false">Piscina e varanda</button>
+      <button type="button" data-view="porch" aria-pressed="false">Varanda de perto</button>
+      <button type="button" data-view="houses" aria-pressed="false">Casas</button>
+      <button type="button" data-view="hydro" aria-pressed="false">Galpão da horta</button>
+      <button type="button" data-view="relief" aria-pressed="false">Campo baixo</button>
+      <button type="button" data-view="service" aria-pressed="false">Núcleo de serviço</button>
+      <button type="button" data-view="entry" aria-pressed="false">Entrada</button>
+    </nav>
+    <footer>Estudo conceitual baseado na implantação aérea. Arquitetura e paisagismo são interpretações para esta maquete.</footer>
+  </main>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
