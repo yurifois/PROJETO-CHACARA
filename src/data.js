@@ -6,11 +6,12 @@ const SLOPE={top:5.1,bottom:0}; // desnível informado: 5,1 m da parte superior 
 
 // Retângulos: [x0,z0,x1,z1]. Telhados: hip (quatro águas), gable (duas águas), shed (uma água).
 const HOUSES=[
-  // Casa 1 — casa principal, lavanderia, pergolado e piscina
-  {id:'c1-main',r:[-60,-61.6,-47.2,-50.3],h:3.1,wall:'woodwall',roof:'hip',roofMat:'fadedtile',pitch:.42},
-  {id:'c1-north',r:[-59.8,-67.2,-52.6,-61.4],h:3.0,wall:'woodwall',roof:'hip',roofMat:'fadedtile',pitch:.42},
-  {id:'c1-west',r:[-65.6,-62.8,-60,-53.4],h:2.9,wall:'woodwall',roof:'hip',roofMat:'tile',pitch:.45},
-  {id:'c1-laundry',r:[-42.3,-60.3,-35.8,-55.8],h:2.6,wall:'brick',roof:'hip',roofMat:'tile',pitch:.5},
+  // Casa 1 — casa principal de madeira com barrado de tijolo (fotos 0581, 0603), varanda envidraçada a oeste,
+  // lavanderia de tijolo aparente, pergolado e piscina. Detalhes das fotos em docs/fidelidade-casas.md
+  {id:'c1-main',r:[-60,-61.6,-47.2,-50.3],h:3.1,wall:'woodwall',base:{mat:'brickface',h:.9},roof:'hip',roofMat:'fadedtile',pitch:.42},
+  {id:'c1-north',r:[-59.8,-67.2,-52.6,-61.4],h:3.0,wall:'woodwall',base:{mat:'brickface',h:.9},roof:'hip',roofMat:'fadedtile',pitch:.42},
+  {id:'c1-west',r:[-65.6,-62.8,-60,-53.4],h:2.9,wall:'glass',roof:'hip',roofMat:'tile',pitch:.45},
+  {id:'c1-laundry',r:[-42.3,-60.3,-35.8,-55.8],h:2.6,wall:'brickface',roof:'hip',roofMat:'tile',pitch:.5},
   // Casas 3 e 4, lavanderia entre elas, churrasqueira à esquerda da casa 3
   {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3,
     // garagem dentro da casa, na fachada oeste junto à empena sul (fotos DJI_0591 e DJI_0602);
@@ -18,13 +19,15 @@ const HOUSES=[
     walls:[[-6.5,-7.25,7.8,.7],[-1.2,.7,7.8,5.4],[-7.8,5.4,7.8,7.25]],
     garage:[-7.8,.7,-1.2,5.4]},
   {id:'c34-laundry',r:[10,-29.6,17.5,-23.1],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.45},
-  {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3},
-  // Casa 2 (girada na foto)
-  {id:'c2-a',c:[-28.8,15.75],w:7.1,d:19.2,rot:-19.3,h:2.9,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.48,
-    patches:[{from:-9.6,to:-4.8,mat:'tarp'},{from:5.2,to:9.6,mat:'tarp'}]},
-  {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'white',roof:'gable',axis:'x',roofMat:'tile',pitch:.48},
+  {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',winStyle:'wood',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3,
+    porches:[{side:'+x',depth:3.4,floor:'concrete',post:'iron',roof:'fibro'}]}, // lavanderia aberta em pilares de ferro (foto 0596)
+  // Casa 2 (girada na foto): casa comprida de madeira; a parte lateral, dentro do muro, é garagem aberta
+  {id:'c2-a',c:[-28.8,15.75],w:7.1,d:19.2,rot:-19.3,h:2.9,wall:'woodwall',endMat:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.48,
+    porches:[{side:'-x',a0:-.5,a1:9.6,depth:2.4}],
+    patches:[{from:-9.6,to:-4.8,mat:'tarp'}]}, // lona azul só na ponta norte (foto 0587)
+  {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'none',roof:'gable',axis:'x',roofMat:'tile',pitch:.48,open:true}, // garagem aberta: só telhado e esteios
   // Setor 5 — casa do caseiro e três depósitos
-  {id:'s5-long',r:[45.3,39.8,73.7,52],h:3.0,wall:'olive',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
+  {id:'s5-long',r:[45.3,39.8,73.7,52],h:3.0,wall:'olive',base:{mat:'plinth',h:1.0},winStyle:'wood',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
     patches:[{from:-5.5,to:3.5,mat:'tarp',side:1,c0:.6,c1:2.2}],doors:4},
   {id:'s5-gray',r:[66.3,30.6,75,38.6],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'fibro',pitch:.3},
   {id:'s5-white',r:[48.3,19.4,51,22.7],h:2.5,wall:'white',roof:'shed',roofMat:'fibro',pitch:.12},
@@ -55,15 +58,17 @@ const FLOWERBED=[-66.25,-48.75,-47.7,-46.6];
 const KENNEL={r:[62.7,20.9,70.6,30.1],cells:3};
 const FENCE_S6=[[55.5,15],[77,15],[77,39.4],[55.5,39.4],[55.5,15]];
 const FENCE_S7=[[79,16],[106,16],[106,43],[79,43],[79,16]];
-const GATE1={c:[-109.6,-6],width:5.2,axis:'z'};
+const GATE1={c:[-109.6,-6],width:6.5,axis:'z'};
 // Cerca viva de 3 m em todo o perímetro, escondendo a cerca de arame farpado; encosta nas laterais dos dois portões.
+// Frente: colada na estrada de terra (borda em x≈-121,3 na foto); as árvores da beira ficam do lado de dentro
+// (tools/ajustar_frente.py). Perto do portão ela faz uma curva para dentro até os pilares; a árvore grande
+// ao lado do portão fica dentro da curva sul.
 const HEDGE={h:3,w:1.9,paths:[
-  // frente: cerca viva quase colada na estrada (x≈-120,6); perto do portão ela faz uma curva para dentro até os pilares
-  [[-109.6,-3.25],[-111.8,-1.6],[-115.2,.4],[-118.6,2.6],[-120.6,5.5],[-120.6,99.6],[-83.4,100.4]],
-  [[-76.6,100.4],[124,99.6],[124,-97],[-120.6,-97],[-120.6,-16.5],[-118.6,-13.6],[-115.2,-11.4],[-111.8,-9.9],[-109.6,-8.75]],
+  [[-109.6,-2.75],[-113,-2.5],[-116.5,-2.1],[-119.4,-.9],[-121.1,.9],[-121.6,3],[-121.6,99.6],[-83.4,100.4]],
+  [[-76.6,100.4],[124,99.6],[124,-97],[-121.6,-97],[-121.6,-16],[-120.6,-14.2],[-118,-12.3],[-114.4,-10.6],[-111.6,-9.6],[-109.6,-9.25]],
 ]};
 const GATE2={c:[-80,100.4],width:6,height:4,axis:'x'};
-const PAVED=[[-11,-19.2,-7.25,-13.6],[-7.25,-18.8,-1.2,-14.2],[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[-113,-8.8,-104,-3.2],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
+const PAVED=[[-11,-19.2,-7.25,-13.6],[-7.25,-18.8,-1.2,-14.2],[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
 
 const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-68.3,-39.4],[-69.1,-32.8],[-38.75,-52.5],[-39.1,-47.5],
   [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.5,-28.8],[-58.6,-26.4],[-49.2,-25.5],

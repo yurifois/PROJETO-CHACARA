@@ -126,6 +126,12 @@ M = {
 for key, col in [("white", "#f1eee6"), ("beige", "#e6d6b8"), ("mint", "#d2e6d2"), ("olive", "#a3a57a"), ("brick", "#c47552")]:
     M[key] = detail("reboco_" + key, "clay_plaster", lin(col), .18, .5, .9)
 M["none"] = M["white"]
+M["brickface"] = tmat("tijolo", "clay_plaster", tint=lin("#c0683f"), value=.95)      # tijolo aparente
+M["redfloor"] = detail("piso_ceramico", "square_tiles", lin("#9c4a35"), .3)           # piso de varanda vermelho
+M["redsoil"] = K.principled("terra_vermelha", lin("#7d3519"), rough=.95)
+M["stone"] = detail("pedra_goias", "concrete_tiles", lin("#c9b08c"), .45)             # pedra goiás
+M["veranda"] = K.glass("vidro_varanda")
+M["shutter"] = tmat("veneziana", "brown_planks_03", value=.55)
 
 
 def water_mat():
@@ -311,7 +317,7 @@ def mesh_from_tris(name, tris, mat, parent, y0, thick=.06):
     return o
 
 
-def openings(parent, w, d, cx, cz, count=None, doors=1):
+def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
     long = w >= d
     ln, depth = (w, d) if long else (d, w)
     n = max(1, count or int(ln / 3.4))
@@ -328,7 +334,53 @@ def openings(parent, w, d, cx, cz, count=None, doors=1):
             sx, sz = (ww, .06) if long else (.06, ww)
             lbox(parent, "moldura", sx + .16 if long else .05, hh + .16, .05 if long else sz + .16, M["frame"], px, yy, pz, bevel=.005)
             px2, pz2 = (px, pz + side * .02) if long else (px + side * .02, pz)
-            lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else M["glass"], px2, yy, pz2, bevel=.003)
+            pane = M["shutter"] if style == "wood" else M["glass"]
+            lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else pane, px2, yy, pz2, bevel=.003)
+
+
+def glazed(g, ww, dd, h):
+    """Varanda envidraçada: vidro do chão ao forro com montantes e travessa do caixilho."""
+    lbox(g, "mureta", ww, .35, dd, M["brickface"], 0, .15 + .175, 0)
+    lbox(g, "vidro", ww - .1, h - .45, dd - .1, M["veranda"], 0, .5 + (h - .45) / 2, 0, bevel=0)
+    for long_, ln, dep in ((True, ww, dd), (False, dd, ww)):
+        n = max(2, int(ln / 1.1))
+        for sg in (-1, 1):
+            for i in range(n + 1):
+                t = -ln / 2 + ln * i / n
+                x, z = (t, sg * dep / 2) if long_ else (sg * dep / 2, t)
+                lbox(g, "montante", .07, h - .35, .07, M["frame"], x, .5 + (h - .35) / 2, z, bevel=.005)
+            x, z = (0, sg * dep / 2) if long_ else (sg * dep / 2, 0)
+            lbox(g, "travessa", ln if long_ else .07, .07, .07 if long_ else ln, M["frame"], x, 1.25, z, bevel=.005)
+
+
+def porch(g, s, w, d, v):
+    """Varanda coberta num lado da casa: piso, esteios e o telhado prolongado em água mais baixa.
+    v = {side: '+x'|'-x'|'+z'|'-z', a0, a1 (trecho ao longo do lado, local), depth, floor, post, roof}."""
+    ax, sg = v["side"][1], (1 if v["side"][0] == "+" else -1)
+    dep, a0, a1 = v.get("depth", 2.4), v.get("a0"), v.get("a1")
+    half = (w if ax == "x" else d) / 2
+    along = d if ax == "x" else w
+    a0 = -along / 2 if a0 is None else a0
+    a1 = along / 2 if a1 is None else a1
+    am, al = (a0 + a1) / 2, a1 - a0
+    y_eave = s["h"] + .15
+    drop = dep * .25
+
+    def P(n, a):   # n: distância para fora da parede; a: posição ao longo
+        return (sg * (half + n), a) if ax == "x" else (a, sg * (half + n))
+    cx, cz = P(dep / 2 - .2, am)
+    fx, fz = (dep + .2, al) if ax == "x" else (al, dep + .2)
+    lbox(g, "piso_varanda", fx, .18, fz, M[v.get("floor", "redfloor")], cx, .2, cz, bevel=.01)
+    n = max(2, int(al / 2.6) + 1)
+    for i in range(n):
+        a = a0 + .15 + (al - .3) * i / (n - 1)
+        px, pz = P(dep - .25, a)
+        lbox(g, "esteio", .14, y_eave - drop, .14, M[v.get("post", "post")], px, (y_eave - drop) / 2 + .15, pz)
+    # água do telhado da varanda: sai do beiral e desce até a frente
+    q = lambda n_, a, y: ((P(n_, a)[0], y, P(n_, a)[1]))
+    tri = [q(-.3, a0, y_eave), q(dep, a0, y_eave - drop), q(dep, a1, y_eave - drop),
+           q(-.3, a0, y_eave), q(dep, a1, y_eave - drop), q(-.3, a1, y_eave)]
+    mesh_from_tris("telhado_varanda", [tuple(tri[:3]), tuple(tri[3:])], M[v.get("roof", s["roofMat"])], g, .02, .07)
 
 
 def building(s):
@@ -348,10 +400,27 @@ def building(s):
             lbox(g, "piso_garagem", x1 - x0, .12, z1 - z0, M["concrete"], (x0 + x1) / 2, .2, (z0 + z1) / 2)
             for zz in (z0 + .1, z1 - .1):
                 lbox(g, "pilar", .2, s["h"], .2, wall, x0 + .1, s["h"] / 2 + .15, zz)
+    elif s.get("wall") == "glass":
+        glazed(g, ww, dd, s["h"])
     elif not s.get("open"):
-        lbox(g, "parede", ww, s["h"], dd, wall, 0, s["h"] / 2 + .15, 0)
+        end = M.get(s.get("endMat")) if s.get("endMat") else None
+        if end:   # pontas (lados curtos) em outro material, ex.: oitão de alvenaria branca numa casa de madeira
+            t = .2
+            if ww >= dd:
+                lbox(g, "parede", ww - 2 * t, s["h"], dd, wall, 0, s["h"] / 2 + .15, 0)
+                for sg in (-1, 1):
+                    lbox(g, "parede_ponta", t, s["h"], dd, end, sg * (ww / 2 - t / 2), s["h"] / 2 + .15, 0)
+            else:
+                lbox(g, "parede", ww, s["h"], dd - 2 * t, wall, 0, s["h"] / 2 + .15, 0)
+                for sg in (-1, 1):
+                    lbox(g, "parede_ponta", ww, s["h"], t, end, 0, s["h"] / 2 + .15, sg * (dd / 2 - t / 2))
+        else:
+            lbox(g, "parede", ww, s["h"], dd, wall, 0, s["h"] / 2 + .15, 0)
+        if s.get("base"):   # barrado (tijolo, cinza) na parte de baixo das paredes
+            b = s["base"]
+            lbox(g, "barrado", ww + .05, b["h"], dd + .05, M[b["mat"]], 0, b["h"] / 2 + .15, 0)
         small = s["id"].startswith("casinhola") or "tools" in s["id"] or "coop" in s["id"]
-        openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1))
+        openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1), s.get("winStyle"))
     else:
         for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
             lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
@@ -366,7 +435,9 @@ def building(s):
                 tri = [(-ww / 2, 0, sg * dd / 2), (ww / 2, 0, sg * dd / 2), (0, rise, sg * dd / 2)]
             else:
                 tri = [(sg * ww / 2, 0, -dd / 2), (sg * ww / 2, 0, dd / 2), (sg * ww / 2, rise, 0)]
-            mesh_from_tris("oitao", [tri], wall, g, s["h"] + .15, .15)
+            mesh_from_tris("oitao", [tri], M.get(s.get("endMat") or s.get("wall"), M["white"]) if s.get("wall") != "glass" else M["frame"], g, s["h"] + .15, .15)
+    for v in s.get("porches", []):
+        porch(g, s, w, d, v)
     for p in s.get("patches", []):
         hd = S / 2
         for sd in ([p["side"]] if p.get("side") else [1, -1]):
@@ -400,6 +471,8 @@ def construcoes():
         y = ground(cx, cz)
         K.box("piso", x0, x1, -z1, -z0, y - .3, y + .1, M["paving"], bevel=.02)
     pool()
+    canteiros_redondos()
+    torre_caixa_casa3()
     greenhouse()
     pergola()
     tower_windmill_bbq()
@@ -412,18 +485,14 @@ def pool():
     wx0, wz0, wx1, wz1 = P["water"]
     y0 = ground(-53, -41) + .08
     poly = [(x, -z) for x, z in P["deck"]]
-    deck = K.prism("deck", poly, lambda x, y: y0 + .1, .45, M["deck"])
+    deck = K.prism("deck", poly, lambda x, y: y0 + .1, .45, M["deck"])  # topo em y0+.1; a água fica 6 cm acima
     # recorte do espelho d'água no deck
-    cut = K.box("recorte", wx0, wx1, -wz1, -wz0, y0 - 2, y0 + 1, M["deck"], bevel=0)
-    mod = deck.modifiers.new("piscina", "BOOLEAN")
-    mod.object = cut
-    mod.operation = "DIFFERENCE"
-    cut.hide_render = True
-    cut.hide_viewport = True
+    # sem recorte booleano: o cortador escondido ia para o FBX como um bloco de 1 m sobre a piscina
     K.box("fundo", wx0, wx1, -wz1, -wz0, y0 - 1.5, y0 - 1.4, M["poolTile"], bevel=0)
     for (a0, a1, b0, b1) in [(wx0 - .1, wx0, -wz1, -wz0), (wx1, wx1 + .1, -wz1, -wz0), (wx0, wx1, -wz0, -wz0 + .1), (wx0, wx1, -wz1 - .1, -wz1)]:
         K.box("borda", a0, a1, b0, b1, y0 - 1.5, y0 + .1, M["poolTile"], bevel=0)
-    K.box("agua", wx0, wx1, -wz1, -wz0, y0 - 1.45, y0 - .06, M["water"], bevel=0)
+    # o recorte booleano não vai no FBX: a lâmina d'água fica 2 cm acima do deck, como a piscina cheia vista do alto
+    K.box("agua", wx0, wx1, -wz1, -wz0, y0 - 1.45, y0 + .16, M["water"], bevel=0)
     for dz in (-.8, .8):
         z = -39.9 + dz * 1.1
         K.box("espreguicadeira", -50.55, -48.65, -z - .35, -z + .35, y0 + .12, y0 + .42, M["frame"], bevel=.03)
@@ -433,6 +502,27 @@ def pool():
     for i in range(60):
         x, z = rnd(fx0 + .4, fx1 - .4), rnd(fz0 + .3, fz1 - .3)
         K.place_variant("flower_gazania", x, -z, ground(x, z), rnd(0, 360), height=rnd(.25, .4))
+
+
+def canteiros_redondos():
+    """Canteiros redondos de terra vermelha com pedras na borda, no gramado da casa 1 (ortofoto e foto 0581)."""
+    for x, z, r in [(-64.2, -53.7, .9), (-63.8, -50.7, .8), (-69.3, -58.2, .8), (-66.8, -45.5, .9)]:
+        y = ground(x, z)
+        K.cyl("canteiro_redondo", x, -z, r, y - .1, y + .07, M["redsoil"], bevel=.03)
+        n = int(2 * math.pi * r / .28)
+        for k in range(n):
+            a = 2 * math.pi * k / n
+            K.obox("pedra_borda", (x + math.cos(a) * r, -z + math.sin(a) * r, y + .05), (.24, .18, .14), (0, 0, a), M["stone"], bevel=.04)
+
+
+def torre_caixa_casa3():
+    """Caixa d'água azul (Fortlev) sobre torre de alvenaria entre as casas 3 e 4 (fotos 0591, 0596)."""
+    x, z = 14.6, -24.4
+    y = ground(x, z)
+    K.box("torre_caixa", x - .9, x + .9, -z - .9, -z + .9, y, y + 4.6, M["white"])
+    K.box("laje_caixa", x - 1.05, x + 1.05, -z - 1.05, -z + 1.05, y + 4.6, y + 4.75, M["concrete"])
+    K.cyl("caixa_azul", x, -z, .78, y + 4.75, y + 5.75, M["tankBlue"], r2=.9, bevel=.03)
+    K.cyl("tampa_azul", x, -z, .95, y + 5.75, y + 5.85, M["tankBlue"], bevel=.02)
 
 
 def greenhouse():
@@ -484,8 +574,10 @@ def pergola():
 def tower_windmill_bbq():
     x, z = D["WATER_TOWER"]["c"]
     y, R, h = ground(x, z), D["WATER_TOWER"]["radius"], D["WATER_TOWER"]["h"]
-    K.cyl("caixa", x, -z, R, y, y + h, M["tank"], bevel=.03)
-    K.cyl("tampa", x, -z, R + .05, y + h, y + h + .6, M["tank"], r2=.2, bevel=.02)
+    # foto 0581: caixa branca no alto de uma coluna escura de ~5 m
+    K.cyl("coluna_caixa", x, -z, .55, y, y + 5.2, M["post"], bevel=.02)
+    K.cyl("caixa", x, -z, R, y + 5.2, y + 5.2 + h * .55, M["tank"], bevel=.03)
+    K.cyl("tampa", x, -z, R + .05, y + 5.2 + h * .55, y + 5.8 + h * .55, M["tank"], r2=.2, bevel=.02)
     # cata-vento: torre treliçada, rotor de 14 pás e leme
     x, z = D["WINDMILL"]["c"]
     y, hh = ground(x, z), D["WINDMILL"]["h"]
@@ -565,12 +657,14 @@ def gates():
     for s in (-1, 1):
         K.box("pilar_portao", gx - .14, gx + .14, -(gz + s * hw) - .14, -(gz + s * hw) + .14, y, y + 3.1, M["post"])
     g = group(gx, gz, 0, y)
-    mesh_from_tris("telhado_portao", roof_tris("gable", 2.2, D["GATE1"]["width"] + 1.2, "z", .55)[0], M["tile"], g, 3.1, .06)
+    # foto 0586: telhadinho de quatro águas, pouco maior que o vão do portão
+    mesh_from_tris("telhado_portao", roof_tris("hip", 2.0, D["GATE1"]["width"] + .7, "z", .62)[0], M["tile"], g, 3.1, .06)
     for i in range(27):
         zz = gz - hw + .2 + i * (D["GATE1"]["width"] - .4) / 26
         K.box("grade", gx + .03, gx + .07, -zz - .02, -zz + .02, y + .1, y + 2.0, M["iron"], bevel=0)
     for hy in (.2, 2.0):
         K.box("travessa", gx + .01, gx + .09, -(gz + hw - .15), -(gz - hw + .15), y + hy - .05, y + hy + .05, M["iron"], bevel=0)
+    entrada()
     gx, gz = D["GATE2"]["c"]
     y, hw, hh = ground(gx, gz), D["GATE2"]["width"] / 2, D["GATE2"]["height"]
     for s in (-1, 1):
@@ -580,6 +674,50 @@ def gates():
         K.box("grade2", xx - .025, xx + .025, -gz - .025, -gz + .025, y + .15, y + hh - .15, M["green"], bevel=0)
     for hy in (.25, hh / 2, hh - .25):
         K.box("travessa2", gx - hw, gx + hw, -gz - .04, -gz + .04, y + hy - .06, y + hy + .06, M["green"], bevel=0)
+
+
+def entrada():
+    """Acesso do portão 1 como na foto DJI_0586: pedra goiás irregular com meio-fio branco da estrada ao
+    portão, cerca de tábuas horizontais marrons à frente da cerca viva e a placa "Chácara Fênix"."""
+    gx, gz = D["GATE1"]["c"]
+    norte = [(-104.0, -3.2), (-109.8, -2.9), (-113, -1.9), (-116.4, -1.0), (-119.2, .3), (-120.9, 1.6), (-124.8, 2.2)]
+    sul = [(-124.8, -15.4), (-121.0, -14.4), (-118.2, -12.8), (-114.6, -11.2), (-111.8, -10.0), (-109.8, -9.1), (-104.0, -8.8)]
+    poly = [(x, -z) for x, z in norte + sul]
+    K.prism("pedra_entrada", poly, lambda x, y: ground(x, -y) + .06, .3, M["stone"])
+    for linha in (norte, sul):
+        for (x0, z0), (x1, z1) in zip(linha, linha[1:]):
+            if max(x0, x1) > -109.5:
+                continue
+            L = math.hypot(x1 - x0, z1 - z0)
+            g = group((x0 + x1) / 2, (z0 + z1) / 2, -math.degrees(math.atan2(z1 - z0, x1 - x0)))
+            lbox(g, "meio_fio", L + .1, .16, .14, M["white"], 0, .1, 0)
+            # cerca de tábuas a 0,9 m para fora do meio-fio (lado da cerca viva)
+            # +z local do grupo aponta para o centro do caminho nos dois lados: negativo = para fora,
+            # entre o meio-fio e a cerca viva, saindo do pilar do portão (foto 0586)
+            fora = -.75
+            n = max(1, int(L / 2.2))
+            for i in range(n + 1):
+                lbox(g, "mourao", .14, 1.45, .14, M["post"], -L / 2 + L * i / n, .72, fora)
+            for k in range(4):
+                lbox(g, "tabua_cerca", L + .14, .13, .04, M["post"], 0, .32 + k * .3, fora - .08)
+    # placa
+    mp, N, Ln, b = K.new_mat("placa_fenix")
+    t = N.new("ShaderNodeTexImage")
+    t.image = image(os.path.join(REPO, "src", "assets", "site", "placa_fenix.png"))
+    Ln.new(t.outputs["Color"], b.inputs["Base Color"])
+    K.inp(b, "Roughness", .5)
+    px, pz = -116.0, -13.6
+    g = group(px, pz, -90)
+    for sx in (-.75, .75):
+        lbox(g, "poste_placa", .06, 1.6, .06, M["white"], sx, .8, 0)
+    pl = lbox(g, "placa", 1.6, .9, .04, mp, 0, 1.35, -.04, bevel=0)
+    # UV da frente da placa = imagem inteira
+    me = pl.data
+    uv = me.uv_layers.active or me.uv_layers.new()
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            v = me.vertices[me.loops[li].vertex_index].co
+            uv.data[li].uv = ((v.x + .8) / 1.6, (v.z - .9) / .9)
 
 
 # ---------------------------------------------------------------- vegetação
@@ -747,6 +885,44 @@ def flight_camera():
 # ---------------------------------------------------------------- montagem e render
 terrain()
 construcoes()
+if OPTS.get("fbx"):
+    # Para o Unreal: só a estrutura (terreno, casas, muros, portões) em FBX; vegetação vai como posições,
+    # para o Unreal plantar com assets Megascans (cerca viva, árvores, palmeiras).
+    dest = os.path.join(WORK, "unreal")
+    os.makedirs(dest, exist_ok=True)
+    # curvas e malhas com modificadores viram malha de verdade; o Unreal recusa malhas sem polígonos
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in list(bpy.context.view_layer.objects):
+        if ob.type in {"CURVE", "MESH"} and ob.visible_get():
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    for ob in list(bpy.data.objects):
+        if ob.type == "MESH" and not ob.data.polygons:
+            bpy.data.objects.remove(ob)
+    print("OBJETOS", len([o for o in bpy.data.objects if o.type == "MESH"]), flush=True)
+    bpy.ops.export_scene.fbx(filepath=os.path.join(dest, "chacara_estrutura.fbx"), object_types={"MESH"},
+                             apply_scale_options="FBX_SCALE_UNITS", mesh_smooth_type="FACE",
+                             use_mesh_modifiers=True, path_mode="COPY", embed_textures=False)
+
+    def pt(x, z, y=0.0):
+        p = W(x, z, y)
+        return [round(p.x, 3), round(p.y, 3), round(p.z, 3)]
+
+    hedge_pts = []
+    for path in D["HEDGE"]["paths"]:
+        for (ax, az), (bx, bz) in zip(path, path[1:]):
+            n = max(1, int(math.hypot(bx - ax, bz - az) / 1.2))
+            hedge_pts += [pt(ax + (bx - ax) * i / n, az + (bz - az) * i / n) + [round(math.atan2(-(bz - az), bx - ax), 4)]
+                          for i in range(n)]
+    veg = {"units": "m, eixos do Blender (X=x, Y=-z, Z=cima)",
+           "trees": [pt(t[0], t[1]) + [t[2]] for t in D["site"]["trees"]],
+           "palms": [pt(x, z) for x, z in D["PALMS"]],
+           "hedge": {"h": D["HEDGE"]["h"], "w": D["HEDGE"]["w"], "points": hedge_pts},
+           "lot": LOT}
+    json.dump(veg, open(os.path.join(dest, "vegetacao.json"), "w"), separators=(",", ":"))
+    print("FBX", dest, len(veg["trees"]), "arvores", len(hedge_pts), "pontos de cerca", flush=True)
+    sys.exit(0)
 if not OPTS.get("notrees"):
     trees()
 hedge()

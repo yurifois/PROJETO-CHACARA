@@ -2,3 +2,6 @@
 /.vercel/
 /node_modules/
 .env*
+
+# saídas dos scripts da Unreal
+/tools/unreal/*.out.txt

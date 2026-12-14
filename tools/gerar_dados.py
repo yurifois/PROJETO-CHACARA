@@ -99,3 +99,5 @@ b = math.degrees(math.atan2((lo1 - lo0) * math.cos(math.radians(la0)), la1 - la0
 geo["bearingSceneUp"] = round(b, 2)   # azimute geografico do eixo -z da cena
 print(geo)
 json.dump({"geo": geo, "trees": trees}, open(OUT + "site-data.json", "w"), separators=(",", ":"))
+import ajustar_frente  # cerca viva na estrada, árvores da beira para dentro dela
+ajustar_frente.main(OUT + "site-data.json")
