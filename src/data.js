@@ -17,7 +17,12 @@ const HOUSES=[
     // garagem dentro da casa, na fachada oeste junto à empena sul (fotos DJI_0591 e DJI_0602);
     // paredes em coordenadas locais (x de -8,25 a 8,25; z de -7,7 a 7,7)
     walls:[[-6.5,-7.25,7.8,.7],[-1.2,.7,7.8,5.4],[-7.8,5.4,7.8,7.25]],
-    garage:[-7.8,.7,-1.2,5.4]},
+    garage:[-7.8,.7,-1.2,5.4],
+    ops:[{side:'+x',off:7.8,at:4.9,w:1.8,h:1.1},{side:'+x',off:7.8,at:.7,k:'d',awning:1.6,aw:4.8},{side:'+x',off:7.8,at:-1.0,w:1.6,h:1.0},
+         {side:'+x',off:7.8,at:-3.7,w:.8,h:.35,y:2.2},{side:'+x',off:7.8,at:-6.0,w:1.75,h:1.1},
+         {side:'-x',off:6.5,at:-6.2,w:1.2,h:.5,y:2.15},{side:'-x',off:6.5,at:-2.7,w:1.4,h:1.1,rail:[-5.7,-.8,1.3]},
+         {side:'-x',off:1.2,at:3.0,k:'d'},{side:'-x',off:6.5,at:.2,w:1.0,h:.7,y:2.0},
+         {side:'-z',at:-2,w:1.4},{side:'-z',at:3,w:1.4}]},
   {id:'c34-laundry',r:[10,-29.6,17.5,-23.1],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.45},
   {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',winStyle:'wood',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3,
     porches:[{side:'+x',depth:3.4,floor:'concrete',post:'iron',roof:'fibro'}]}, // lavanderia aberta em pilares de ferro (foto 0596)
@@ -25,15 +30,23 @@ const HOUSES=[
   {id:'c2-a',c:[-28.2,14.05],w:7.1,d:15.6,rot:-19.3,h:2.9,wall:'woodwall',sideMats:{'+x':'white','-z':'white'},roof:'gable',axis:'z',roofMat:'tile',pitch:.48, // madeira a oeste e na ponta sul; reboco branco no lado leste e na ponta norte (fotos 0587, 0589, 0601)
     porches:[{side:'-x',a0:1.3,a1:7.8,depth:2.4}, // varanda das cadeiras, voltada para o oeste (fotos 0587/0588)
              {side:'+z',depth:3.6,floor:'concrete',roof:'tarp'}], // alpendre baixo da ponta sul coberto com a lona azul (foto 0589)
-    patches:[{from:-7.8,to:-3.0,mat:'tarp'}]}, // lona azul na ponta norte (ortofoto; foto 0601)
-  {id:'c2-c',c:[-25.83,22.09],w:2.8,d:5.4,rot:-19.3,h:2.3,wall:'woodwall',roof:'shed',roofMat:'tile',pitch:.48},
+    patches:[{from:-7.8,to:-3.0,mat:'tarp'}], // lona azul na ponta norte (ortofoto; foto 0601)
+    // aberturas medidas nas fotos: varanda oeste com porta e janelas (0587/0588); lado leste branco com janela
+    // redonda, basculante e ar-condicionado (0601); ponta sul de madeira com janela e toldo sob o alpendre (0589)
+    ops:[{side:'-x',at:4.6,k:'d'},{side:'-x',at:2.4},{side:'-x',at:6.9},{side:'-x',at:-2.6},{side:'-x',at:-5.8},
+         {side:'+x',at:-4.2,w:.55,h:.55,y:1.6},{side:'+x',at:-5.6,w:.6,h:.45,y:2.05},{side:'+x',at:-6.9,k:'ac',y:2.0},
+         {side:'-z',at:.9,w:1.0,h:.9},{side:'-z',at:-1.6,k:'ac',y:1.9},
+         {side:'+z',at:-1.0,w:1.4,h:1.0,awning:.7,awMat:'concrete'},{side:'+z',at:1.9,k:'d'}]},
+  {id:'c2-c',c:[-25.83,22.09],w:2.8,d:5.4,rot:-19.3,h:2.3,wall:'woodwall',roof:'shed',roofMat:'tile',pitch:.48,
+    ops:[{side:'+z',at:0,w:1.3,h:.9,awning:.7,awMat:'concrete'}]}, // janela com toldo (foto 0589)
   {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'none',roof:'gable',axis:'x',roofMat:'tile',pitch:.48,open:true,
     sideMats:{'+x':'plastic','+z':'shade'}}, // telheiro aberto: lona branca até o chão no lado leste (foto 0601) e cortina escura no lado sul (foto 0589) // garagem aberta: só telhado e esteios
   // Setor 5 — casa do caseiro e três depósitos
-  {id:'s5-long',r:[45.3,39.8,73.7,52],h:3.0,wall:'olive',base:{mat:'plinth',h:1.0},winStyle:'wood',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
+  {id:'s5-long',r:[46.6,39.9,73.6,51.9],h:3.0,wall:'olive',base:{mat:'plinth',h:1.0},winStyle:'wood',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
     patches:[{from:-5.5,to:3.5,mat:'tarp',side:1,c0:.6,c1:2.2}],doors:4},
-  {id:'s5-gray',r:[66.3,30.6,75,38.6],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'fibro',pitch:.3},
+  {id:'s5-gray',r:[67,30.7,74.9,38.6],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'fibro',pitch:.3},
   {id:'s5-white',r:[48.3,19.4,51,22.7],h:2.5,wall:'white',roof:'shed',roofMat:'fibro',pitch:.12},
+  {id:'s6-annex',r:[70.6,25.8,74.2,30.3],h:2.4,wall:'white',roof:'shed',roofMat:'fibro',pitch:.12}, // anexo branco ao lado do canil (ortofoto)
   // Setor 6 — quarto de ferramentas
   {id:'s6-tools',r:[57.8,21.2,61,24.5],h:2.4,wall:'white',roof:'shed',roofMat:'fibro',pitch:.15},
   // Casinholas (uma é o microdepósito de recicláveis)
@@ -42,6 +55,19 @@ const HOUSES=[
   // Galinheiro — abrigo
   {id:'s7-coop',r:[99.6,21.2,103,24.6],h:2.2,wall:'plank',roof:'shed',roofMat:'fibro',pitch:.15},
 ];
+
+// Levantamento 14/12/2026: o que existia na ortofoto e nas fotos e faltava na maquete
+const EXTRAS={
+  // armação de madeira no gramado a nordeste (postes em grade, como uma latada): parte larga e a perna que desce
+  frames:[{c:[29.3,-46.3],w:12.4,d:5,rot:6.9,h:1.8},{c:[28.2,-40.2],w:3.8,d:6.2,rot:6.9,h:1.8}],
+  // a oeste da churrasqueira: caixa de concreto (cisterna) e casinha de telha (foto 0594); pilha com lona azul no terreiro do caseiro (foto 0597)
+  boxes:[{id:'cisterna',r:[-27.6,-33,-24.4,-30.6],h:.55,mat:'concrete'},
+         {id:'casinha_poco',r:[-25.9,-33.3,-24.6,-31.4],h:1.25,mat:'brickface',roof:'tile'},
+         {id:'pilha_lona',r:[52.4,24.6,56.2,26.6],h:1.0,mat:'tarp'}],
+  logs:[[[-24,-34.6],[-18,-37.5],.22],[[-18.6,-29.6],[-18.3,-33.6],.2],[[-31.5,-30],[-28.6,-28.4],.18]],
+  antennas:[[-28.6,13.2,7.2]], // antena alta no meio do telhado da casa 2 (foto 0601)
+  dishes:[[-35.1,23.5,2.4]],   // parabólica na quina sudoeste do alpendre sul da casa 2 (foto 0589)
+};
 
 const CARPORTS=[
   {r:[-52.6,-68.3,-44.7,-61.4],h:2.8,mat:'metallight'}, // garagem coberta da casa 1
@@ -79,11 +105,11 @@ const CURBS=[
   [[-110,-9.8],[-112.4,-10.8],[-113.9,-12.3],[-112.8,-13.8],[-111.4,-14.5],[-109.1,-15.5],[-106.8,-17],[-105.2,-18.1]],
   [[-108.2,-9.8],[-106.8,-10.9],[-105,-12.7],[-104.1,-15.2]],
 ];
-const PAVED=[[-11,-19.2,-7.25,-13.6],[-7.25,-18.8,-1.2,-14.2],[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
+const PAVED=[[-11,-19.2,-7.25,-13.6],[-7.25,-18.8,-1.2,-14.2],[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[48.6,17.2,58,20.5],[51,20.5,57.6,24],[44.6,52,74,53.4]];
 
-const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-68.3,-39.4],[-69.1,-32.8],[-38.75,-52.5],[-39.1,-47.5],
-  [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.5,-28.8],[-58.6,-26.4],[-49.2,-25.5],
-  [-46.2,-29.2],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-72,-36.3],[-71,-26.7],[-27.5,-4.1]];
+const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-69.2,-40.2],[-69.1,-32.8],[-38.75,-52.5],[-39.1,-47.5],
+  [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.6,-24.6],[-58.6,-26.4],[-49.2,-25.5],
+  [-46.6,-27.6],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-67.2,-26.3],[-27.5,-4.1]];
 
 const CARS=[{c:[-14.5,9.6],rot:157,color:0x8f979c}, // carro na frente da casa 2: lado leste, fora do muro do quintal, perto do telheiro (foto 0601)
   {c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-4.4,-16.5],rot:0,color:0x2b2f36},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[62,56.5],rot:0,color:0x7b8590}];

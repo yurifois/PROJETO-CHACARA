@@ -341,6 +341,51 @@ def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
             lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else pane, px2, yy, pz2, bevel=.003)
 
 
+def custom_openings(g, s, ww, dd):
+    """Portas, janelas, toldos e aparelhos medidos nas fotos, lado a lado (levantamento 14/12/2026).
+    o = {side: '+x'|'-x'|'+z'|'-z', at: posição ao longo do lado (local), k: 'w' janela | 'd' porta | 'ac' ar-condicionado,
+         w, h, y (centro da janela acima do piso), off (distância do centro até a parede, quando não é a do retângulo),
+         awning: fundo do toldo/cobertura, aw: largura do toldo, awMat, style: 'wood' (veneziana)}."""
+    lift = .06 if s.get("sideMats") else .03
+    for o in s["ops"]:
+        ax, sg = o["side"][1], (1 if o["side"][0] == "+" else -1)
+        plane = sg * (o.get("off", (ww if ax == "x" else dd) / 2) + lift)
+        k = o.get("k", "w")
+        w_ = o.get("w", .95 if k == "d" else .8 if k == "ac" else 1.25)
+        h_ = o.get("h", 2.1 if k == "d" else .55 if k == "ac" else 1.05)
+        y = .15 + (h_ / 2 if k == "d" else o.get("y", 1.55))
+        a = o["at"]
+
+        def pos(n):
+            return (plane + sg * n, a) if ax == "x" else (a, plane + sg * n)
+        if k == "ac":
+            x_, z_ = pos(.17)
+            lbox(g, "ar_condicionado", .32 if ax == "x" else w_, h_, w_ if ax == "x" else .32, M["white"], x_, y, z_, bevel=.02)
+            continue
+        fx, fz = pos(0)
+        lbox(g, "moldura", .05 if ax == "x" else w_ + .16, h_ + .16, w_ + .16 if ax == "x" else .05, M["frame"], fx, y, fz, bevel=.005)
+        px2, pz2 = pos(.02)
+        pane = M["shutter"] if o.get("style", s.get("winStyle")) == "wood" else M["glass"]
+        lbox(g, "porta" if k == "d" else "janela", .06 if ax == "x" else w_, h_, w_ if ax == "x" else .06,
+             M["door"] if k == "d" else pane, px2, y, pz2, bevel=.003)
+        if o.get("awning"):
+            dep, aw = o["awning"], o.get("aw", w_ + .5)
+            cx_, cz_ = pos(dep / 2)
+            lbox(g, "toldo", dep if ax == "x" else aw, .06, aw if ax == "x" else dep, M[o.get("awMat", "fibro")],
+                 cx_, y + h_ / 2 + .3, cz_, bevel=.005)
+        if o.get("rail"):   # cercadinho de grade branca na frente (foto 0602)
+            a0, a1, dep = o["rail"]
+            for t in (a0, a1):
+                for n in (0, dep):
+                    x_, z_ = (plane + sg * n, t) if ax == "x" else (t, plane + sg * n)
+                    lbox(g, "grade_pilar", .05, 1.2, .05, M["white"], x_, .75, z_, bevel=0)
+            x_, z_ = pos(dep)
+            L = a1 - a0
+            cx_, cz_ = (x_, (a0 + a1) / 2) if ax == "x" else ((a0 + a1) / 2, z_)
+            lbox(g, "grade", .04 if ax == "x" else L, 1.1, L if ax == "x" else .04, M["mesh"], cx_, .75, cz_, bevel=0)
+            lbox(g, "grade_topo", .05 if ax == "x" else L, .05, L if ax == "x" else .05, M["white"], cx_, 1.33, cz_, bevel=0)
+
+
 def glazed(g, ww, dd, h):
     """Varanda envidraçada: vidro do chão ao forro com montantes e travessa do caixilho."""
     lbox(g, "mureta", ww, .35, dd, M["brickface"], 0, .15 + .175, 0)
@@ -396,7 +441,7 @@ def building(s):
     if s.get("walls"):
         for i, (x0, z0, x1, z1) in enumerate(s["walls"]):
             lbox(g, "parede", x1 - x0, s["h"], z1 - z0, wall, (x0 + x1) / 2, s["h"] / 2 + .15, (z0 + z1) / 2)
-            if i != 1:
+            if i != 1 and not s.get("ops"):
                 openings(g, x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2, None, 1 if i == 0 else 0)
         if s.get("garage"):
             x0, z0, x1, z1 = s["garage"]
@@ -423,7 +468,8 @@ def building(s):
             b = s["base"]
             lbox(g, "barrado", ww + .05, b["h"], dd + .05, M[b["mat"]], 0, b["h"] / 2 + .15, 0)
         small = s["id"].startswith("casinhola") or "tools" in s["id"] or "coop" in s["id"]
-        openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1), s.get("winStyle"))
+        if not s.get("ops"):
+            openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1), s.get("winStyle"))
     else:
         for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
             lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
@@ -435,6 +481,8 @@ def building(s):
             lbox(g, "parede_lado", .03, s["h"], dd - .02, M[mat], sg * (ww / 2 + .015), s["h"] / 2 + .15, 0, bevel=0)
         else:
             lbox(g, "parede_lado", ww - .02, s["h"], .03, M[mat], 0, s["h"] / 2 + .15, sg * (dd / 2 + .015), bevel=0)
+    if s.get("ops"):
+        custom_openings(g, s, ww, dd)
     axis = s.get("axis") or ("x" if w >= d else "z")
     tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
     mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .07)
@@ -467,8 +515,6 @@ def construcoes():
     for s in D["HOUSES"]:
         building(s)
     # tanque azul na lavanderia entre as casas 3 e 4; varandas
-    y = ground(14.5, -24.45) + 3.6
-    K.cyl("tanque", 14.5, 24.45, .85, y, y + 1.15, M["tankBlue"], r2=.75)
     for x, z in [(9.0, -25.5), (9.0, -19), (9.0, -12.5), (16, -14.8), (22, -14.8), (28.5, -14.8)]:
         p = W(x, z)
         K.box("pilar", p.x - .08, p.x + .08, p.y - .08, p.y + .08, p.z, p.z + 2.7, M["post"])
@@ -491,6 +537,47 @@ def construcoes():
     tower_windmill_bbq()
     walls_fences_kennel()
     gates()
+    extras_levantamento()
+
+
+def extras_levantamento():
+    """O que o levantamento de 14/12/2026 achou na ortofoto e nas fotos e faltava na maquete."""
+    E = D["EXTRAS"]
+    # armações de madeira (latada/estrutura de canteiro) no gramado a nordeste: postes em grade e travessas no alto
+    for f in E["frames"]:
+        g = group(f["c"][0], f["c"][1], f.get("rot", 0))
+        w, d, h, st = f["w"], f["d"], f["h"], f.get("step", 1.5)
+        nx, nz = max(1, round(w / st)), max(1, round(d / st))
+        xs = [-w / 2 + w * i / nx for i in range(nx + 1)]
+        zs = [-d / 2 + d * j / nz for j in range(nz + 1)]
+        for x in xs:
+            for z in zs:
+                lbox(g, "poste_armacao", .09, h, .09, M["post"], x, h / 2, z, bevel=0)
+            lbox(g, "travessa_armacao", .06, .06, d, M["post"], x, h - .05, 0, bevel=0)
+        for z in zs:
+            lbox(g, "travessa_armacao", w, .06, .06, M["post"], 0, h - .12, z, bevel=0)
+            lbox(g, "travessa_armacao", w, .05, .05, M["post"], 0, .55, z, bevel=0)
+    # caixas: cisterna de concreto, casinha de telha, pilha coberta de lona
+    for b in E["boxes"]:
+        x0, z0, x1, z1 = b["r"]
+        y = ground((x0 + x1) / 2, (z0 + z1) / 2)
+        K.box(b["id"], x0, x1, -z1, -z0, y - .1, y + b["h"], M[b["mat"]], bevel=.03)
+        if b.get("roof"):
+            g = group((x0 + x1) / 2, (z0 + z1) / 2, 0, y)
+            mesh_from_tris("telhado_" + b["id"], roof_tris("gable", x1 - x0 + .3, z1 - z0 + .3, b.get("axis", "z"), .5)[0],
+                           M[b["roof"]], g, b["h"], .05)
+    # troncos deitados no gramado (fotos 0594 e 0576)
+    for (ax, az), (bx, bz), r in E["logs"]:
+        K.tube("tronco", W(ax, az, r), W(bx, bz, r), r, M["post"], 10)
+    # antena e parabólica da casa 2 (fotos 0601 e 0589)
+    for x, z, h in E["antennas"]:
+        K.tube("antena", W(x, z, 2.5), W(x, z, h), .03, M["iron"], 6)
+        for k in range(3):
+            yy = h - .3 - k * .45
+            L = .9 - k * .2
+            K.tube("antena_haste", W(x - L / 2, z, yy), W(x + L / 2, z, yy), .012, M["iron"], 4)
+    for x, z, y in E["dishes"]:
+        K.cyl("parabolica", x, -z, .32, ground(x, z) + y, ground(x, z) + y + .12, M["white"], r2=.05, bevel=.01)
 
 
 def rounded(x0, z0, x1, z1, r, inset=0.0, n=8):

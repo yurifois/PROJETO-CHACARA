@@ -185,6 +185,12 @@ function createModel(host){
     if(alphaEdge)g.setAttribute('color',new T.Float32BufferAttribute(col,4));
     g.computeVertexNormals();return g;
   }
+  // ruído de valor suave (manchas grandes que quebram a repetição das texturas)
+  const NOISE=`float nHash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    float nVal(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+      return mix(mix(nHash(i),nHash(i+vec2(1,0)),f.x),mix(nHash(i+vec2(0,1)),nHash(i+vec2(1,1)),f.x),f.y);}
+    float nFbm(vec2 p){return nVal(p)*.55+nVal(p*2.13+7.1)*.3+nVal(p*4.7+3.3)*.15;}
+`;
   const orthoTex=tex('ortho.jpg');orthoTex.wrapS=orthoTex.wrapT=T.ClampToEdgeWrapping;orthoTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
   // ortofoto + detalhe de grama em escala real (some com a distância) + relevo fino da grama no normal map
   const grassD=tex('leafy_grass-Diffuse.webp',1),grassN=tex('leafy_grass-nor_gl.webp',1,false);
@@ -193,8 +199,11 @@ function createModel(host){
   orthoMat.onBeforeCompile=sh=>{
     sh.uniforms.detailMap={value:grassD};sh.uniforms.detailRepeat={value:new T.Vector2(OW/2.4,OD/2.4)};
     sh.vertexShader='varying float vViewDist;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvViewDist=-mvPosition.z;');
-    sh.fragmentShader='uniform sampler2D detailMap;uniform vec2 detailRepeat;varying float vViewDist;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
-      {vec3 dt=texture2D(detailMap,vMapUv*detailRepeat).rgb;
+    sh.fragmentShader='uniform sampler2D detailMap;uniform vec2 detailRepeat;varying float vViewDist;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+      {vec2 du=vMapUv*detailRepeat;
+       float bl=smoothstep(.3,.7,nFbm(du*.11));
+       vec3 dt=mix(texture2D(detailMap,du).rgb,texture2D(detailMap,mat2(.8,-.6,.6,.8)*du*.43+vec2(.31,.17)).rgb,bl);
+       dt*=.9+.2*nFbm(du*.37+11.);
        float lum=dot(dt,vec3(.299,.587,.114));
        vec3 c=diffuseColor.rgb;
        float green=smoothstep(.0,.05,c.g-max(c.r,c.b)*.95);
@@ -271,18 +280,25 @@ function createModel(host){
   const waves={value:0};
   function triplanar(color,map,nmap,size,props={}){
     const m=new T.MeshStandardMaterial({color,roughness:.85});
-    const u={triMap:{value:map},triNor:{value:nmap},triScale:{value:1/size},triNs:{value:props.ns??.8},triAvg:{value:props.avg||0},triC:{value:props.c??.5}};
-    delete props.avg;delete props.c;delete props.ns;Object.assign(m,props);
+    const u={triMap:{value:map},triNor:{value:nmap},triScale:{value:1/size},triNs:{value:props.ns??.8},triAvg:{value:props.avg||0},triC:{value:props.c??.5},triStain:{value:props.stain||0},triStainCol:{value:new T.Color(props.stainCol??0xada99f)}};
+    delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,u);
       sh.vertexShader='varying vec3 vWPos;varying vec3 vWNor;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.)).xyz;vWNor=normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC;varying vec3 vWPos;varying vec3 vWNor;\n'+sh.fragmentShader
+      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain;uniform vec3 triStainCol;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
           vec3 tN=normalize(vWNor);vec3 bl=pow(abs(tN),vec3(4.));bl/=bl.x+bl.y+bl.z;vec3 tp=vWPos*triScale;
           vec4 tc=texture2D(triMap,tp.zy)*bl.x+texture2D(triMap,tp.xz)*bl.y+texture2D(triMap,tp.xy)*bl.z;
           // triAvg>0: a cor vem do material e a textura só dá variação de brilho (como o detail() do Blender)
-          if(triAvg>0.)diffuseColor.rgb*=mix(1.,dot(tc.rgb,vec3(.2126,.7152,.0722))/triAvg,triC);else diffuseColor.rgb*=tc.rgb;`)
+          if(triAvg>0.)diffuseColor.rgb*=mix(1.,dot(tc.rgb,vec3(.2126,.7152,.0722))/triAvg,triC);else diffuseColor.rgb*=tc.rgb;
+          if(triStain>0.){
+            // telha velha: manchas escuras de mofo e sujeira, mais fortes onde a água escorre, e cada telha num tom
+            float m=smoothstep(.42,.78,nFbm(vWPos.xz*.32+vWPos.y*.2));
+            float st=smoothstep(.55,.9,nVal(vec2(vWPos.x*1.7+vWPos.z*.3,vWPos.y*9.)));
+            float t=nHash(floor(vWPos.xz*vec2(4.,3.)+floor(vWPos.y*3.)));
+            diffuseColor.rgb*=(.9+.2*t);
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*triStainCol,clamp(m*.75+st*.25,0.,1.)*triStain);}`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           {vec3 nx=texture2D(triNor,tp.zy).xyz*2.-1.,ny=texture2D(triNor,tp.xz).xyz*2.-1.,nz=texture2D(triNor,tp.xy).xyz*2.-1.;
            nx.xy*=triNs;ny.xy*=triNs;nz.xy*=triNs;
@@ -324,8 +340,8 @@ function createModel(host){
   const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.3,transparent:true,opacity:.78});
   const placaMat=std(0xffffff,{map:tex('placa_fenix.png'),roughness:.6});placaMat.map.wrapS=placaMat.map.wrapT=T.ClampToEdgeWrapping;placaMat.map.flipY=false;
   const MATS={
-    telha:tri(T_TILE,0xe6d4c8,{roughness:.8}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82}),
-    zinco_ferrugem:tri(T_ZINC,0xa8634a,{roughness:.7,metalness:.2}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
+    telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7}),
+    zinco_ferrugem:tri(T_FIBRO,0xc9bfb6,{roughness:.85,stain:.9,stainCol:0xe0a080}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
     zinco_claro:tri(T_ZINC,0xffffff,{roughness:.45,metalness:.4}),fibrocimento:tri(T_FIBRO,0xffffff,{roughness:.9}),
     madeira:tri(T_WOOD,0x9c7a56,{c:.8}),tabuas:tri(T_WOOD,0x8b6a49,{c:.8}),esteio:tri(T_WOOD,0x6b4e36,{c:.8}),porta:tri(T_WOOD,0x5e3f2a,{c:.8}),
     parede_madeira:tri(T_WOOD,0x6e4c36,{c:.8}),veneziana:tri(T_WOOD,0x5a4230,{c:.8}),
