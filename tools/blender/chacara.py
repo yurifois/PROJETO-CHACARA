@@ -1,0 +1,780 @@
+"""Chácara Fênix em Blender/Cycles: a mesma maquete da web (src/data.js + ortofoto), com árvores 3D reais,
+cerca viva de arbustos, materiais PBR e céu HDRI, para stills e o filme de drone.
+
+Uso (Blender 4.2+; usa o kit da skill blueprint e os assets de tools/blender/baixar_assets.py):
+  node tools/blender/exportar_cena.mjs E:/Claude/chacara-film/cena.json
+  blender -b --factory-startup -P tools/blender/chacara.py -- --stills 0,240,480 --res 1280x720 --samples 32
+  blender -b --factory-startup -P tools/blender/chacara.py -- --film --res 1920x1080 --samples 48
+Coordenadas: a maquete usa x = direita da foto, z = para baixo, y = cima; aqui X = x, Y = -z, Z = y.
+"""
+import json
+import math
+import os
+import random
+import sys
+
+import bmesh
+import bpy
+from mathutils import Matrix, Vector
+
+SKILL = os.path.join(os.path.expanduser("~"), ".claude", "skills", "blueprint", "kit")
+os.environ.setdefault("BLUEPRINT_ASSETS", r"E:\Claude\blueprint\polyhaven")
+sys.path.insert(0, SKILL)
+import bkit as K  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+WORK = os.environ.get("CHACARA_FILM", r"E:\Claude\chacara-film")
+OPTS, _ = K.args()
+scene = K.setup(OPTS, samples=48, res="1920x1080")
+D = json.load(open(os.path.join(WORK, "cena.json"), encoding="utf8"))
+GEO = D["site"]["geo"]
+OX, OZ, OW, OD = GEO["orthoRect"]
+LOT, SLOPE = D["LOT"], D["SLOPE"]
+DEG = math.pi / 180
+random.seed(20261214)
+rnd = random.uniform
+FPS, SECONDS = 24, 22
+
+
+def clamp(x, a, b):
+    return min(b, max(a, x))
+
+
+def slope_y(x, z):
+    return SLOPE["top"] + (SLOPE["bottom"] - SLOPE["top"]) * (z - LOT["z0"]) / (LOT["z1"] - LOT["z0"])
+
+
+def ground(x, z):
+    fx = clamp(min(x - OX, OX + OW - x) / 25, 0, 1)
+    fz = clamp(min(z - OZ, OZ + OD - z) / 25, 0, 1)
+    bump = .22 * math.sin(x * .029 + .6) * math.sin(z * .024 + 1.1) + .09 * math.sin(x * .071 + z * .052)
+    return slope_y(x, z) + bump * fx * fz
+
+
+def W(x, z, y=0.0):
+    """Ponto da maquete (x, z, altura acima do chão) em coordenadas do Blender."""
+    return Vector((x, -z, ground(x, z) + y))
+
+
+# ---------------------------------------------------------------- materiais
+def tex_size(name, default=2.0):
+    d = K.ASSETS.get(name, {})
+    dims = d.get("dims_mm") if isinstance(d, dict) else None
+    return (dims[0] / 1000) if dims else default
+
+
+def tmat(name, tex, tint=None, value=1.0, sat=1.0, normal=1.0, rough=(1.0, 0.0), size=None):
+    return K.textured(name, tex, size or tex_size(tex), tint=tint, value=value, sat=sat, normal=normal, rough=rough)
+
+
+def detail(name, tex, color, contrast=.45, normal=.8, rough=.85, size=None):
+    """Cor exata do projeto; a textura PBR só entra como variação de brilho, relevo e rugosidade."""
+    m, N, L, b = K.new_mat(name)
+    tc = N.new("ShaderNodeTexCoord")
+    col, ro, nor = K.tex_maps(N, L, tex, size or tex_size(tex), K.ocoord(N, L, tc))
+    bw = N.new("ShaderNodeRGBToBW")
+    L.new(col, bw.inputs[0])
+    k = K.math_node(N, L, "MULTIPLY_ADD", bw.outputs[0], 2 * contrast, 1 - contrast)
+    sc = N.new("ShaderNodeVectorMath")
+    sc.operation = "SCALE"
+    sc.inputs[0].default_value = color
+    L.new(k, sc.inputs["Scale"])
+    L.new(sc.outputs[0], b.inputs["Base Color"])
+    K.inp(b, "Roughness", rough)
+    if nor is not None:
+        nm = N.new("ShaderNodeNormalMap")
+        nm.inputs["Strength"].default_value = normal
+        L.new(nor, nm.inputs["Color"])
+        L.new(nm.outputs["Normal"], b.inputs["Normal"])
+    return m
+
+
+def lin(hexstr):
+    h = hexstr.lstrip("#")
+    c = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(((v + .055) / 1.055) ** 2.4 if v > .04045 else v / 12.92 for v in c)
+
+
+M = {
+    "tile": tmat("telha", "clay_roof_tiles_02", value=1.0),
+    "fadedtile": tmat("telha_desbotada", "clay_roof_tiles_02", tint=lin("#f0dcd0"), sat=.6, value=1.15),
+    "rust": tmat("zinco_ferrugem", "corrugated_iron", tint=lin("#8a5a48"), value=.75),
+    "fibro": tmat("fibrocimento", "asbestos_sheet"),
+    "bluemetal": tmat("zinco_azul", "corrugated_iron", tint=lin("#7fa3c4")),
+    "metallight": tmat("zinco_claro", "corrugated_iron", value=1.25, sat=.3),
+    "tarp": K.principled("lona_azul", lin("#3a74b0"), rough=.6),
+    "wood": tmat("madeira", "brown_planks_03"),
+    "plank": tmat("tabuas", "brown_planks_03", value=.9),
+    "post": tmat("esteio", "brown_planks_03", value=.7),
+    "door": tmat("porta", "brown_planks_03", value=.6),
+    "woodwall": tmat("parede_madeira", "brown_planks_03", value=.85),
+    "concrete": detail("concreto", "gravel_concrete", lin("#a9a59c")),
+    "plinth": detail("embasamento", "gravel_concrete", lin("#8f8a80")),
+    "paving": detail("piso", "concrete_tiles", lin("#b8b0a2"), .35),
+    "deck": detail("deck_piscina", "concrete_tiles", lin("#e9dcc6"), .3),
+    "glass": K.glass("vidro"),
+    "frame": K.principled("caixilho", lin("#efece4"), rough=.5),
+    "iron": K.principled("ferro", lin("#2b2e30"), rough=.45, metal=.8),
+    "green": K.principled("portao_verde", lin("#2f6b3d"), rough=.45, metal=.6),
+    "tank": K.principled("caixa_dagua", lin("#eef0ee"), rough=.4),
+    "tankBlue": K.principled("tanque_azul", lin("#2f6fb5"), rough=.4),
+    "brickChimney": tmat("chamine", "clay_plaster", tint=lin("#b3603c")),
+    "lattice": K.principled("trelica", lin("#8f9496"), rough=.4, metal=.85),
+    "soffit": K.principled("forro", lin("#d9d3c7"), rough=.9),
+}
+for key, col in [("white", "#f1eee6"), ("beige", "#e6d6b8"), ("mint", "#d2e6d2"), ("olive", "#a3a57a"), ("brick", "#c47552")]:
+    M[key] = detail("reboco_" + key, "clay_plaster", lin(col), .18, .5, .9)
+M["none"] = M["white"]
+
+
+def water_mat():
+    m, N, L, b = K.new_mat("agua")
+    K.inp(b, "Base Color", (*lin("#7fd6e6"), 1))
+    K.inp(b, "Roughness", .02)
+    K.inp(b, ["Transmission Weight", "Transmission"], 1.0)
+    K.inp(b, "IOR", 1.333)
+    nz = K.noise_tex(N, L, N.new("ShaderNodeTexCoord").outputs["Object"], 3.0, 3, .5)
+    K.bump_into(N, L, b, nz, .12, .02)
+    return m
+
+
+def alpha_mat(name, img_path, tint=(1, 1, 1), rough=.6, translucent=.25):
+    m, N, L, b = K.new_mat(name)
+    t = N.new("ShaderNodeTexImage")
+    t.image = bpy.data.images.load(img_path, check_existing=True)
+    col = K.mix_rgb(N, L, 1.0, t.outputs["Color"], (*tint, 1), "MULTIPLY")
+    L.new(col, b.inputs["Base Color"])
+    L.new(t.outputs["Alpha"], b.inputs["Alpha"])
+    K.inp(b, "Roughness", rough)
+    K.inp(b, ["Subsurface Weight", "Subsurface"], 0.0)
+    try:
+        K.inp(b, ["Transmission Weight", "Transmission"], 0.0)
+        tr = N.new("ShaderNodeBsdfTranslucent")
+        L.new(col, tr.inputs["Color"])
+        mix = N.new("ShaderNodeMixShader")
+        mix.inputs[0].default_value = translucent
+        out = N["Material Output"]
+        L.new(b.outputs[0], mix.inputs[1])
+        L.new(tr.outputs[0], mix.inputs[2])
+        tp = N.new("ShaderNodeBsdfTransparent")
+        mx2 = N.new("ShaderNodeMixShader")
+        L.new(t.outputs["Alpha"], mx2.inputs[0])
+        L.new(tp.outputs[0], mx2.inputs[1])
+        L.new(mix.outputs[0], mx2.inputs[2])
+        L.new(mx2.outputs[0], out.inputs["Surface"])
+    except Exception:
+        pass
+    return m
+
+
+M["water"] = water_mat()
+M["poolTile"] = K.principled("azulejo_piscina", lin("#5ec8de"), rough=.25)
+M["plastic"] = K.principled("plastico_estufa", lin("#eef0ea"), rough=.35)
+K.inp(M["plastic"].node_tree.nodes["Principled BSDF"], ["Transmission Weight", "Transmission"], .7)
+M["shade"] = K.principled("sombrite", lin("#26292b"), rough=.95)
+M["hedgecore"] = K.principled("miolo_cerca_viva", lin("#1c2e17"), rough=1)
+M["mesh"] = K.principled("tela", lin("#9da3a0"), rough=.5, metal=.6)
+K.inp(M["mesh"].node_tree.nodes["Principled BSDF"], "Alpha", .35)
+
+
+# ---------------------------------------------------------------- terreno
+def image(path):
+    return bpy.data.images.load(path, check_existing=True)
+
+
+def grid(name, x0, z0, w, d, nx, nz, ymap, mat, uvfit=True):
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new()
+    vs = [[bm.verts.new((x0 + w * i / nx, -(z0 + d * j / nz), ymap(x0 + w * i / nx, z0 + d * j / nz))) for i in range(nx + 1)] for j in range(nz + 1)]
+    for j in range(nz):
+        for i in range(nx):
+            f = bm.faces.new((vs[j][i], vs[j + 1][i], vs[j + 1][i + 1], vs[j][i + 1]))
+            for lp in f.loops:
+                co = lp.vert.co
+                lp[uvl].uv = ((co.x - x0) / w, 1 - ((-co.y) - z0) / d)
+    bm.normal_update()
+    for f in bm.faces:
+        if f.normal.z < 0:
+            f.normal_flip()
+        f.smooth = True
+    return K._obj(name, bm, [mat])
+
+
+def terrain():
+    m, N, L, b = K.new_mat("ortofoto")
+    t = N.new("ShaderNodeTexImage")
+    t.image = image(os.path.join(REPO, "src", "assets", "site", "ortho.jpg"))
+    t.interpolation = "Cubic"
+    # cor = ortofoto; detalhe de grama em escala real só modula o brilho (0,8 a 1,2) e dá relevo pelo normal map
+    tc = N.new("ShaderNodeTexCoord")
+    col, ro, nor = K.tex_maps(N, L, "grass_path_2", tex_size("grass_path_2", 1.0), tc.outputs["Object"], box=False)
+    bw = N.new("ShaderNodeRGBToBW")
+    L.new(col, bw.inputs[0])
+    det = K.math_node(N, L, "MULTIPLY_ADD", bw.outputs[0], .8, .72)
+    gam = N.new("ShaderNodeGamma")
+    gam.inputs["Gamma"].default_value = float(OPTS.get("orthogamma", 1.15))
+    L.new(t.outputs["Color"], gam.inputs["Color"])
+    mul = N.new("ShaderNodeVectorMath")
+    mul.operation = "SCALE"
+    L.new(gam.outputs["Color"], mul.inputs[0])
+    L.new(det, mul.inputs["Scale"])
+    L.new(mul.outputs[0], b.inputs["Base Color"])
+    K.inp(b, "Roughness", .95)
+    K.inp(b, ["Specular IOR Level", "Specular"], .25)
+    nm = N.new("ShaderNodeNormalMap")
+    nm.inputs["Strength"].default_value = .7
+    L.new(nor, nm.inputs["Color"])
+    L.new(nm.outputs["Normal"], b.inputs["Normal"])
+    grid("terreno", OX, OZ, OW, OD, 360, 200, ground, m)
+    # entorno: satélite (Esri) num plano grande, um pouco abaixo
+    cm = K.principled("entorno", (1, 1, 1), rough=1)
+    N2, L2 = cm.node_tree.nodes, cm.node_tree.links
+    t2 = N2.new("ShaderNodeTexImage")
+    t2.image = image(os.path.join(REPO, "src", "assets", "site", "context.jpg"))
+    hs2 = N2.new("ShaderNodeHueSaturation")
+    hs2.inputs["Value"].default_value = .8
+    L2.new(t2.outputs["Color"], hs2.inputs["Color"])
+    L2.new(hs2.outputs["Color"], N2["Principled BSDF"].inputs["Base Color"])
+    H = GEO["contextHalf"]
+    grid("entorno", -H, -H, 2 * H, 2 * H, 40, 40, lambda x, z: slope_y(x, z) - .6, cm)
+
+
+# ---------------------------------------------------------------- construções
+def rect_of(s):
+    if "r" in s:
+        x0, z0, x1, z1 = s["r"]
+        return (x0 + x1) / 2, (z0 + z1) / 2, x1 - x0, z1 - z0, 0.0
+    return s["c"][0], s["c"][1], s["w"], s["d"], s.get("rot", 0.0)
+
+
+def group(cx, cz, rot, y=None):
+    e = bpy.data.objects.new("grupo", None)
+    K.link(e)
+    e.location = W(cx, cz) if y is None else Vector((cx, -cz, y))
+    e.rotation_euler = (0, 0, rot * DEG)
+    return e
+
+
+def child(o, parent):
+    o.parent = parent
+    return o
+
+
+def lbox(parent, name, w, h, d, mat, x, y, z, bevel=.01):
+    """Caixa local (coordenadas da maquete) presa a um grupo."""
+    o = K.box(name, x - w / 2, x + w / 2, -z - d / 2, -z + d / 2, y - h / 2, y + h / 2, mat, bevel=bevel)
+    return child(o, parent)
+
+
+def roof_tris(kind, w, d, axis, pitch):
+    """Mesma geometria de telhado da web: lista de triângulos (x, y, z) locais e a altura do cume."""
+    swap = axis == "z"
+    Ln, S = (d, w) if swap else (w, d)
+    hw, hd = Ln / 2, S / 2
+    pt = (lambda a, y, c: (c, y, a)) if swap else (lambda a, y, c: (a, y, c))
+    T = []
+
+    def quad(a, b, c, e):
+        T.extend([(a, b, c), (a, c, e)])
+    if kind == "shed":
+        rise = S * pitch
+        quad(pt(-hw, rise, -hd), pt(-hw, 0, hd), pt(hw, 0, hd), pt(hw, rise, -hd))
+    elif kind == "gable":
+        rise = hd * pitch
+        quad(pt(-hw, rise, 0), pt(-hw, 0, hd), pt(hw, 0, hd), pt(hw, rise, 0))
+        quad(pt(hw, rise, 0), pt(hw, 0, -hd), pt(-hw, 0, -hd), pt(-hw, rise, 0))
+    else:
+        rise = hd * pitch
+        r = max(0, hw - hd)
+        quad(pt(-r, rise, 0), pt(-hw, 0, hd), pt(hw, 0, hd), pt(r, rise, 0))
+        quad(pt(r, rise, 0), pt(hw, 0, -hd), pt(-hw, 0, -hd), pt(-r, rise, 0))
+        T.append((pt(hw, 0, hd), pt(hw, 0, -hd), pt(r, rise, 0)))
+        T.append((pt(-hw, 0, -hd), pt(-hw, 0, hd), pt(-r, rise, 0)))
+    return T, rise, swap, Ln, S
+
+
+def mesh_from_tris(name, tris, mat, parent, y0, thick=.06):
+    bm = bmesh.new()
+    for tri in tris:
+        vs = [bm.verts.new((x, -z, y + y0)) for x, y, z in tri]
+        f = bm.faces.new(vs)
+        f.normal_update()
+        if f.normal.z < 0:
+            f.normal_flip()
+    bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+    o = child(K._obj(name, bm, [mat]), parent)
+    if thick:
+        sm = o.modifiers.new("espessura", "SOLIDIFY")
+        sm.thickness = thick
+        sm.offset = -1
+    return o
+
+
+def openings(parent, w, d, cx, cz, count=None, doors=1):
+    long = w >= d
+    ln, depth = (w, d) if long else (d, w)
+    n = max(1, count or int(ln / 3.4))
+    left = doors
+    for side in (1, -1):
+        for i in range(n):
+            t = -ln / 2 + ln * (i + .5) / n
+            is_door = side == 1 and left > 0 and i % max(1, math.ceil(n / max(1, doors))) == 0
+            if is_door:
+                left -= 1
+            ww, hh, yy = (.95, 2.1, 1.05 + .15) if is_door else (1.25, 1.05, 1.55 + .15)
+            off = depth / 2 + .03
+            px, pz = (cx + t, cz + side * off) if long else (cx + side * off, cz + t)
+            sx, sz = (ww, .06) if long else (.06, ww)
+            lbox(parent, "moldura", sx + .16 if long else .05, hh + .16, .05 if long else sz + .16, M["frame"], px, yy, pz, bevel=.005)
+            px2, pz2 = (px, pz + side * .02) if long else (px + side * .02, pz)
+            lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else M["glass"], px2, yy, pz2, bevel=.003)
+
+
+def building(s):
+    cx, cz, w, d, rot = rect_of(s)
+    g = group(cx, cz, rot)
+    ov = .15 if s.get("open") else .45
+    ww, dd = w - 2 * ov, d - 2 * ov
+    lbox(g, "embasamento", w - .1, .9, d - .1, M["plinth"], 0, -.3, 0)
+    wall = M.get(s.get("wall"), M["white"])
+    if s.get("walls"):
+        for i, (x0, z0, x1, z1) in enumerate(s["walls"]):
+            lbox(g, "parede", x1 - x0, s["h"], z1 - z0, wall, (x0 + x1) / 2, s["h"] / 2 + .15, (z0 + z1) / 2)
+            if i != 1:
+                openings(g, x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2, None, 1 if i == 0 else 0)
+        if s.get("garage"):
+            x0, z0, x1, z1 = s["garage"]
+            lbox(g, "piso_garagem", x1 - x0, .12, z1 - z0, M["concrete"], (x0 + x1) / 2, .2, (z0 + z1) / 2)
+            for zz in (z0 + .1, z1 - .1):
+                lbox(g, "pilar", .2, s["h"], .2, wall, x0 + .1, s["h"] / 2 + .15, zz)
+    elif not s.get("open"):
+        lbox(g, "parede", ww, s["h"], dd, wall, 0, s["h"] / 2 + .15, 0)
+        small = s["id"].startswith("casinhola") or "tools" in s["id"] or "coop" in s["id"]
+        openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1))
+    else:
+        for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
+            lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
+    axis = s.get("axis") or ("x" if w >= d else "z")
+    tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
+    mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .07)
+    mesh_from_tris("forro", tris, M["soffit"], g, s["h"] + .04, 0)
+    if s["roof"] == "gable" and not s.get("open"):
+        for sg in (-1, 1):
+            a = ww / 2 if not swap else ww / 2
+            if swap:
+                tri = [(-ww / 2, 0, sg * dd / 2), (ww / 2, 0, sg * dd / 2), (0, rise, sg * dd / 2)]
+            else:
+                tri = [(sg * ww / 2, 0, -dd / 2), (sg * ww / 2, 0, dd / 2), (sg * ww / 2, rise, 0)]
+            mesh_from_tris("oitao", [tri], wall, g, s["h"] + .15, .15)
+    for p in s.get("patches", []):
+        hd = S / 2
+        for sd in ([p["side"]] if p.get("side") else [1, -1]):
+            c0, c1 = sd * p.get("c0", .05), sd * p.get("c1", hd - .15)
+
+            def q(a, c):
+                y = rise * (1 - abs(c) / hd) + .06
+                return (c, y, a) if swap else (a, y, c)
+            a0, a1 = p["from"], p["to"]
+            mesh_from_tris("lona", [(q(a0, c0), q(a0, c1), q(a1, c1)), (q(a0, c0), q(a1, c1), q(a1, c0))], M[p["mat"]], g, s["h"] + .15, .02)
+
+
+def construcoes():
+    for s in D["HOUSES"]:
+        building(s)
+    # tanque azul na lavanderia entre as casas 3 e 4; varandas
+    y = ground(14.5, -24.45) + 3.6
+    K.cyl("tanque", 14.5, 24.45, .85, y, y + 1.15, M["tankBlue"], r2=.75)
+    for x, z in [(9.0, -25.5), (9.0, -19), (9.0, -12.5), (16, -14.8), (22, -14.8), (28.5, -14.8)]:
+        p = W(x, z)
+        K.box("pilar", p.x - .08, p.x + .08, p.y - .08, p.y + .08, p.z, p.z + 2.7, M["post"])
+    for c in D["CARPORTS"]:
+        cx, cz, w, d, rot = rect_of(c)
+        g = group(cx, cz, rot)
+        for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1), (0, -1), (0, 1)]:
+            lbox(g, "pilar", .14, c["h"], .14, M["iron"], px * (w / 2 - .25), c["h"] / 2, pz * (d / 2 - .25))
+        tris = roof_tris("shed", w, d, "x", .06)[0]
+        mesh_from_tris("cobertura", tris, M[c["mat"]], g, c["h"], .05)
+    for x0, z0, x1, z1 in D["PAVED"]:
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        y = ground(cx, cz)
+        K.box("piso", x0, x1, -z1, -z0, y - .3, y + .1, M["paving"], bevel=.02)
+    pool()
+    greenhouse()
+    pergola()
+    tower_windmill_bbq()
+    walls_fences_kennel()
+    gates()
+
+
+def pool():
+    P = D["POOL"]
+    wx0, wz0, wx1, wz1 = P["water"]
+    y0 = ground(-53, -41) + .08
+    poly = [(x, -z) for x, z in P["deck"]]
+    deck = K.prism("deck", poly, lambda x, y: y0 + .1, .45, M["deck"])
+    # recorte do espelho d'água no deck
+    cut = K.box("recorte", wx0, wx1, -wz1, -wz0, y0 - 2, y0 + 1, M["deck"], bevel=0)
+    mod = deck.modifiers.new("piscina", "BOOLEAN")
+    mod.object = cut
+    mod.operation = "DIFFERENCE"
+    cut.hide_render = True
+    cut.hide_viewport = True
+    K.box("fundo", wx0, wx1, -wz1, -wz0, y0 - 1.5, y0 - 1.4, M["poolTile"], bevel=0)
+    for (a0, a1, b0, b1) in [(wx0 - .1, wx0, -wz1, -wz0), (wx1, wx1 + .1, -wz1, -wz0), (wx0, wx1, -wz0, -wz0 + .1), (wx0, wx1, -wz1 - .1, -wz1)]:
+        K.box("borda", a0, a1, b0, b1, y0 - 1.5, y0 + .1, M["poolTile"], bevel=0)
+    K.box("agua", wx0, wx1, -wz1, -wz0, y0 - 1.45, y0 - .06, M["water"], bevel=0)
+    for dz in (-.8, .8):
+        z = -39.9 + dz * 1.1
+        K.box("espreguicadeira", -50.55, -48.65, -z - .35, -z + .35, y0 + .12, y0 + .42, M["frame"], bevel=.03)
+    fx0, fz0, fx1, fz1 = D["FLOWERBED"]
+    for zz in (fz0, fz1):
+        K.box("mureta", fx0, fx1, -zz - .06, -zz + .06, ground(fx0, zz) - .1, ground(fx0, zz) + .45, M["white"], bevel=.01)
+    for i in range(60):
+        x, z = rnd(fx0 + .4, fx1 - .4), rnd(fz0 + .3, fz1 - .3)
+        K.place_variant("flower_gazania", x, -z, ground(x, z), rnd(0, 360), height=rnd(.25, .4))
+
+
+def greenhouse():
+    x0, z0, x1, z1 = D["GREENHOUSE"]["r"]
+    w, d, cx, cz = x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2
+    y = ground(cx, cz)
+    r = d / 2 - .2
+    sy = D["GREENHOUSE"]["h"] / r
+    bm = bmesh.new()
+    bmesh.ops.create_cone(bm, cap_ends=False, segments=48, radius1=r, radius2=r, depth=w - .4)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -1e-3], context="VERTS")
+    o = K._obj("estufa", bm, [M["plastic"]])
+    o.rotation_euler = (0, math.pi / 2, 0)
+    o.scale = (sy, 1, 1)
+    o.location = (cx, -cz, y)
+    for p in o.data.polygons:
+        p.use_smooth = True
+    for i in range(11):
+        xx = x0 + .2 + (w - .4) * i / 10
+        bm = bmesh.new()
+        bmesh.ops.create_circle(bm, segments=32, radius=r)
+        o2 = K._obj("arco", bm, [M["lattice"]])
+        o2.location = (xx, -cz, y)
+        o2.rotation_euler = (0, math.pi / 2, 0)
+        o2.scale = (sy, 1, 1)
+        sk = o2.modifiers.new("arame", "SKIN") if False else None
+    for zz in (-2.3, 0, 2.3):
+        K.box("bancada", x0 + 1, x1 - 1, -cz - zz - .45, -cz - zz + .45, y, y + .8, M["wood"])
+        for k in range(int((w - 2) / .5)):
+            xx = x0 + 1.2 + k * .5
+            K.place_variant("periwinkle_plant", xx, -cz - zz, y + .8, rnd(0, 360), height=.25)
+
+
+def pergola():
+    x0, z0, x1, z1 = D["PERGOLA"]["r"]
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    y, hh = ground(cx, cz), D["PERGOLA"]["h"]
+    for px in (x0 + .3, cx, x1 - .3):
+        for pz in (z0 + .3, z1 - .3):
+            K.box("pilar", px - .1, px + .1, -pz - .1, -pz + .1, y, y + hh, M["post"])
+    for pz in (z0 + .3, z1 - .3):
+        K.box("viga", x0, x1, -pz - .07, -pz + .07, y + hh - .11, y + hh + .11, M["post"])
+    x = x0 + .2
+    while x < x1:
+        K.box("caibro", x - .04, x + .04, -z1 - .25, -z0 + .25, y + hh + .1, y + hh + .26, M["post"])
+        x += .55
+
+
+def tower_windmill_bbq():
+    x, z = D["WATER_TOWER"]["c"]
+    y, R, h = ground(x, z), D["WATER_TOWER"]["radius"], D["WATER_TOWER"]["h"]
+    K.cyl("caixa", x, -z, R, y, y + h, M["tank"], bevel=.03)
+    K.cyl("tampa", x, -z, R + .05, y + h, y + h + .6, M["tank"], r2=.2, bevel=.02)
+    # cata-vento: torre treliçada, rotor de 14 pás e leme
+    x, z = D["WINDMILL"]["c"]
+    y, hh = ground(x, z), D["WINDMILL"]["h"]
+    base, top = 1.7, .25
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for sx, sz in corners:
+        K.tube("perna", (x + sx * base, -z - sz * base, y), (x + sx * top, -z - sz * top, y + hh), .06, M["lattice"], 8)
+    for k in range(1, 7):
+        t = k / 6.5
+        s = base + (top - base) * t
+        for i in range(4):
+            a, b = corners[i], corners[(i + 1) % 4]
+            K.tube("travessa", (x + a[0] * s, -z - a[1] * s, y + hh * t), (x + b[0] * s, -z - b[1] * s, y + hh * t), .025, M["lattice"], 6)
+    hub = Vector((x, -z - .45, y + hh + .2))
+    for i in range(14):
+        a = i / 14 * 2 * math.pi
+        c = hub + Vector((math.sin(a) * .95, 0, math.cos(a) * .95))
+        K.obox("pa", c, (.32, .03, 1.45), (0, .35, -a), M["lattice"], bevel=0)
+    K.tube("eixo", (x, -z + .3, y + hh + .2), (x, -z + 2.2, y + hh + .2), .06, M["lattice"])
+    K.obox("leme", (x, -z + 2.3, y + hh + .35), (.05, 1.2, 1.0), (0, 0, 0), M["lattice"], bevel=0)
+    # churrasqueira
+    B = D["BBQ"]
+    x0, z0, x1, z1 = B["r"]
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    y = ground(cx, cz)
+    K.box("piso_churrasqueira", x0, x1, -z1, -z0, y - .1, y + .12, M["concrete"])
+    K.box("bancada", cx - 1.3, cx + 1.3, -z0 - 1.15, -z0 - .25, y, y + 1.0, M["concrete"])
+    for px, pz in [(x0 + .2, z0 + .2), (x1 - .2, z0 + .2), (x0 + .2, z1 - .2), (x1 - .2, z1 - .2)]:
+        K.box("esteio", px - .08, px + .08, -pz - .08, -pz + .08, y, y + 2.5, M["post"])
+    g = group(cx, cz, 0, y)
+    mesh_from_tris("telhado_churrasqueira", roof_tris("gable", x1 - x0, z1 - z0, "x", .5)[0], M["tile"], g, 2.5, .06)
+    chx, chz = B["chimney"]
+    K.box("chamine", chx - .35, chx + .35, -chz - .35, -chz + .35, y, y + 4.3, M["brickChimney"])
+
+
+def wall_line(points, hh, th, mat):
+    for (ax, az), (bx, bz) in zip(points, points[1:]):
+        L = math.hypot(bx - ax, bz - az)
+        c = (W(ax, az) + W(bx, bz)) / 2
+        o = K.obox("muro", (c.x, c.y, c.z + hh / 2 - .05), (L, th, hh), (0, 0, math.atan2(-(bz - az), bx - ax)), mat, bevel=.01)
+
+
+def fence(points, hh=1.8):
+    for (ax, az), (bx, bz) in zip(points, points[1:]):
+        L = math.hypot(bx - ax, bz - az)
+        n = max(1, round(L / 2.6))
+        for k in range(n + 1):
+            p = W(ax + (bx - ax) * k / n, az + (bz - az) * k / n)
+            K.box("mourao", p.x - .06, p.x + .06, p.y - .06, p.y + .06, p.z - .05, p.z + hh, M["post"])
+        c = (W(ax, az) + W(bx, bz)) / 2
+        K.obox("tela", (c.x, c.y, c.z + hh / 2), (L, .01, hh), (0, 0, math.atan2(-(bz - az), bx - ax)), M["mesh"], bevel=0)
+
+
+def walls_fences_kennel():
+    wall_line(D["GARDEN_WALL"], 1.55, .16, M["concrete"])
+    fence(D["FENCE_S6"])
+    fence(D["FENCE_S7"], 2.0)
+    x0, z0, x1, z1 = D["KENNEL"]["r"]
+    cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+    y, w, n, rowD = ground(cx, cz), x1 - x0, D["KENNEL"]["cells"], 3.5
+    K.box("piso_canil", x0, x1, -z1, -z0, y - .1, y + .12, M["concrete"])
+    for side in (-1, 1):
+        back = z0 + .1 if side < 0 else z1 - .1
+        front = z0 + rowD if side < 0 else z1 - rowD
+        rc = (back + front) / 2
+        K.box("fundo_baia", x0, x1, -back - .075, -back + .075, y, y + 1.9, M["white"])
+        for k in range(n + 1):
+            xx = clamp(x0 + w * k / n, x0 + .08, x1 - .08)
+            K.box("divisoria", xx - .075, xx + .075, -max(back, front), -min(back, front), y, y + 1.9, M["white"])
+        K.obox("grade", (cx, -front, y + .95), (w, .01, 1.6), (0, 0, 0), M["mesh"], bevel=0)
+        K.obox("telhado_baia", (cx, -rc, y + 2.15), (w + .3, rowD + .5, .06), (side * .16, 0, 0), M["tile"], bevel=0)
+
+
+def gates():
+    gx, gz = D["GATE1"]["c"]
+    y, hw = ground(gx, gz), D["GATE1"]["width"] / 2
+    for s in (-1, 1):
+        K.box("pilar_portao", gx - .14, gx + .14, -(gz + s * hw) - .14, -(gz + s * hw) + .14, y, y + 3.1, M["post"])
+    g = group(gx, gz, 0, y)
+    mesh_from_tris("telhado_portao", roof_tris("gable", 2.2, D["GATE1"]["width"] + 1.2, "z", .55)[0], M["tile"], g, 3.1, .06)
+    for i in range(27):
+        zz = gz - hw + .2 + i * (D["GATE1"]["width"] - .4) / 26
+        K.box("grade", gx + .03, gx + .07, -zz - .02, -zz + .02, y + .1, y + 2.0, M["iron"], bevel=0)
+    for hy in (.2, 2.0):
+        K.box("travessa", gx + .01, gx + .09, -(gz + hw - .15), -(gz - hw + .15), y + hy - .05, y + hy + .05, M["iron"], bevel=0)
+    gx, gz = D["GATE2"]["c"]
+    y, hw, hh = ground(gx, gz), D["GATE2"]["width"] / 2, D["GATE2"]["height"]
+    for s in (-1, 1):
+        K.box("pilar_portao2", gx + s * (hw + .2) - .18, gx + s * (hw + .2) + .18, -gz - .18, -gz + .18, y, y + hh + .2, M["concrete"])
+    for i in range(31):
+        xx = gx - hw + i * D["GATE2"]["width"] / 30
+        K.box("grade2", xx - .025, xx + .025, -gz - .025, -gz + .025, y + .15, y + hh - .15, M["green"], bevel=0)
+    for hy in (.25, hh / 2, hh - .25):
+        K.box("travessa2", gx - hw, gx + hw, -gz - .04, -gz + .04, y + hy - .06, y + hy + .06, M["green"], bevel=0)
+
+
+# ---------------------------------------------------------------- vegetação
+TREES = {  # modelo: (fração, faixa de raio da copa em m)
+    "small": ["shrub_02", "searsia_lucida", "island_tree_02"],
+    "medium": ["island_tree_02", "searsia_lucida", "tree_small_02", "jacaranda_tree"],
+    "large": ["island_tree_01", "jacaranda_tree", "island_tree_02"],
+}
+
+
+def leaf_tint(objs):
+    K.recolor_leaves(objs, hue=.5, sat=1.05, value=.85)
+
+
+def trees():
+    wx, wz = D["WINDMILL"]["c"]
+    for i, (x, z, r, *_rgb) in enumerate(D["site"]["trees"]):
+        if math.hypot(x - wx, z - wz) < 2.4:
+            continue
+        r = max(1.3, r)
+        cls = "small" if r < 2.3 else "medium" if r < 4.6 else "large"
+        mid = TREES[cls][(i * 7 + int(x * 3)) % len(TREES[cls])]
+        if mid in ("searsia_lucida", "shrub_02"):
+            vs = K.model_variants(mid, leaf_tint)
+            src, mn, mx = vs[i % len(vs)]
+        else:
+            src, mn, mx = K.model_src(mid, leaf_tint)
+        width = max(mx.x - mn.x, mx.y - mn.y)
+        s = 2 * r * float(OPTS.get("treescale", 1.4)) / width
+        h = (mx.z - mn.z) * s
+        top = clamp(r * 1.6 + 3.5, 3, 19)
+        if h > top * 1.25:  # árvore larga e baixa: achata um pouco
+            s = s * (top * 1.25 / h) ** .5
+        e = K._instance(mid, src, mn, mx, x, -z, ground(x, z) - .05, rnd(0, 360), s)
+
+
+def hedge():
+    H, Wd = D["HEDGE"]["h"], D["HEDGE"]["w"]
+    names = ["shrub_02", "searsia_lucida"]
+    for path in D["HEDGE"]["paths"]:
+        for (ax, az), (bx, bz) in zip(path, path[1:]):
+            L = math.hypot(bx - ax, bz - az)
+            dx, dz = (bx - ax) / L, (bz - az) / L
+            nx, nz = -dz, dx
+            # miolo escuro (sem buracos de luz) e arbustos por fora, em duas fileiras
+            c = (W(ax, az) + W(bx, bz)) / 2
+            K.obox("miolo", (c.x, c.y, c.z + H * .36), (L + .6, Wd * .4, H * .72), (0, 0, math.atan2(-dz, dx)), M["hedgecore"], bevel=0)
+            t = 0.0
+            while t < L:
+                for row in (-1, 1):
+                    off = row * Wd * .26 + rnd(-.1, .1)
+                    x, z = ax + dx * t + nx * off, az + dz * t + nz * off
+                    mid = random.choice(names)
+                    vs = K.model_variants(mid, leaf_tint)
+                    k = random.randrange(len(vs))
+                    src, mn, mx = vs[k]
+                    hgt = H * rnd(.92, 1.08)
+                    s = hgt / (mx.z - mn.z)
+                    e = K._instance(mid, src, mn, mx, x, -z, ground(x, z) - .1, rnd(0, 360), s)
+                    wid = max(mx.x - mn.x, mx.y - mn.y) * s
+                    k2 = (Wd * 1.15) / max(wid, .1)
+                    e.scale = (s * k2, s * k2, s)
+                t += .8
+
+
+def palms():
+    img = os.path.join(REPO, "src", "assets", "site", "palma.webp")
+    fm = alpha_mat("folha_coqueiro", img, tint=(.85, .95, .75), translucent=.35)
+    bm = bmesh.new()
+    uvl = bm.loops.layers.uv.new()
+    segs, Ln, Wd = 12, 3.6, 1.05
+
+    def f(t):
+        return Vector((t * Ln, 0, .55 * t * Ln * (1 - t) - .55 * t * t * Ln * .55))
+    for i in range(segs):
+        t0, t1 = i / segs, (i + 1) / segs
+        a, b = f(t0), f(t1)
+        for sd in (-1, 1):
+            ea, eb = a + Vector((0, sd * Wd / 2, -.22 * Wd)), b + Vector((0, sd * Wd / 2, -.22 * Wd))
+            v = 0 if sd < 0 else 1
+            vs = [bm.verts.new(p) for p in (a, b, eb, ea)]
+            fc = bm.faces.new(vs)
+            for lp, uv in zip(fc.loops, [(t0, .5), (t1, .5), (t1, v), (t0, v)]):
+                lp[uvl].uv = uv
+    me = bpy.data.meshes.new("folha")
+    bm.to_mesh(me)
+    me.materials.append(fm)
+    bark = tmat("tronco_coqueiro", "brown_planks_03", tint=lin("#a99b85"), sat=.4)
+    for i, (x, z) in enumerate(D["PALMS"]):
+        y, h = ground(x, z), rnd(4.5, 7.0)
+        lean = Vector((rnd(-.4, .4), rnd(-.4, .4), 0))
+        top = Vector((x, -z, y + h)) + lean
+        K.tube("estipe", Vector((x, -z, y)), top, .19, bark, 10)
+        for k in range(16):
+            up = k < 4
+            o = bpy.data.objects.new("folha", me)
+            K.link(o)
+            o.location = top
+            o.rotation_euler = (0, -(rnd(.7, 1.05) if up else rnd(-.05, .45)), k / 16 * 2 * math.pi * 3.1 + rnd(-.2, .2))
+            o.rotation_mode = "XYZ"
+            sc = 1.35 * (rnd(.6, .8) if up else rnd(.85, 1.15))
+            o.scale = (sc, sc, sc)
+
+
+# ---------------------------------------------------------------- céu, câmera
+def world():
+    w = bpy.data.worlds.new("ceu")
+    scene.world = w
+    w.use_nodes = True
+    N, L = w.node_tree.nodes, w.node_tree.links
+    env = N.new("ShaderNodeTexEnvironment")
+    env.image = image(K.ASSETS["kloofendal_48d_partly_cloudy_puresky"])
+    mp = N.new("ShaderNodeMapping")
+    mp.inputs["Rotation"].default_value = (0, 0, float(OPTS.get("skyrot", 200)) * DEG)
+    L.new(N.new("ShaderNodeTexCoord").outputs["Generated"], mp.inputs["Vector"])
+    L.new(mp.outputs["Vector"], env.inputs["Vector"])
+    bg = N["Background"]
+    bg.inputs["Strength"].default_value = float(OPTS.get("sky", 1.0))
+    L.new(env.outputs["Color"], bg.inputs["Color"])
+
+
+# voo do drone: (segundo, posição da câmera, alvo, lente) em coordenadas da maquete (x, z, altura acima do chão)
+FLIGHT = [
+    (0.0, (-195, -2, 58), (-110, -6, 2), 30),
+    (5.0, (-128, -6, 34), (-62, -40, 3), 30),
+    (9.0, (-92, -16, 36), (-53, -50, 2), 34),
+    (13.0, (-42, -6, 44), (-8, -42, 3), 32),
+    (16.5, (12, -4, 58), (-24, 46, 0), 30),
+    (19.5, (36, 22, 72), (60, 40, 0), 30),
+    (22.0, (95, 150, 165), (0, -10, 0), 26),
+]
+
+
+def flight_camera():
+    cam = K.camera("drone", (0, 0, 50), (0, 0, 0), 30)
+    tgt = bpy.data.objects.new("alvo", None)
+    K.link(tgt)
+    con = cam.constraints.new("TRACK_TO")
+    con.target = tgt
+    con.track_axis = "TRACK_NEGATIVE_Z"
+    con.up_axis = "UP_Y"
+    cam.rotation_euler = (0, 0, 0)
+    for t, p, a, lens in FLIGHT:
+        f = 1 + round(t * FPS)
+        cam.location = W(p[0], p[1], p[2])
+        tgt.location = W(a[0], a[1], a[2])
+        cam.data.lens = lens
+        cam.keyframe_insert("location", frame=f)
+        tgt.keyframe_insert("location", frame=f)
+        cam.data.keyframe_insert("lens", frame=f)
+    for ob in (cam, tgt, cam.data):
+        ad = ob.animation_data
+        if ad and ad.action:
+            for fc in getattr(ad.action, "fcurves", []):
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "BEZIER"
+                    kp.handle_left_type = kp.handle_right_type = "AUTO_CLAMPED"
+    scene.camera = cam
+    scene.frame_start, scene.frame_end = 1, 1 + SECONDS * FPS
+    scene.render.fps = FPS
+    cam.data.dof.use_dof = False
+    return cam
+
+
+# ---------------------------------------------------------------- montagem e render
+terrain()
+construcoes()
+if not OPTS.get("notrees"):
+    trees()
+hedge()
+palms()
+world()
+flight_camera()
+scene.render.film_transparent = False
+scene.cycles.diffuse_bounces = 3
+scene.cycles.glossy_bounces = 2
+scene.cycles.transparent_max_bounces = 16
+scene.render.use_persistent_data = True
+out = os.path.join(WORK, OPTS.get("out", "frames"))
+os.makedirs(out, exist_ok=True)
+if OPTS.get("blend"):
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, "chacara.blend"))
+if OPTS.get("stills"):
+    for fr in [int(v) for v in str(OPTS["stills"]).split(",")]:
+        scene.frame_set(fr)
+        scene.render.filepath = os.path.join(out, f"still_{fr:04d}.png")
+        bpy.ops.render.render(write_still=True)
+        print("STILL", scene.render.filepath, flush=True)
+elif OPTS.get("film"):
+    step = int(OPTS.get("step", 1))
+    for fr in range(scene.frame_start, scene.frame_end + 1, step):
+        path = os.path.join(out, f"f_{fr:04d}.png")
+        if os.path.exists(path) and os.path.getsize(path) > 0:
+            continue
+        scene.frame_set(fr)
+        scene.render.filepath = path
+        bpy.ops.render.render(write_still=True)
+        print("FRAME", fr, flush=True)

@@ -41,3 +41,16 @@ Arrastar gira · roda aproxima no ponto do cursor · segurar a roda (ou botão d
 - `src/assets/site/` — ortofoto e satélite do entorno.
 
 A Vercel executa `npm run build` e publica a pasta `dist`.
+
+## Filme fotorrealista (Blender Cycles)
+
+A mesma maquete reconstruída no Blender, com árvores e arbustos 3D escaneados (Poly Haven, CC0), materiais PBR e céu HDRI, renderizada por path tracing na GPU. Os assets ficam fora do repo, em `E:\Claude\blueprint\polyhaven`, e os quadros em `E:\Claude\chacara-film`.
+
+```
+python tools/blender/baixar_assets.py
+node tools/blender/exportar_cena.mjs E:/Claude/chacara-film/cena.json
+blender -b --factory-startup -P tools/blender/chacara.py -- --stills 1,216,410 --res 960x540 --samples 24
+blender -b --factory-startup -P tools/blender/chacara.py -- --film 1 --res 1920x1080 --samples 40 --out filme_1080
+```
+
+`--film` retoma de onde parou (pula quadros já salvos). `--res 3840x2160` gera 4K.
