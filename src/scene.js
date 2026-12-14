@@ -439,6 +439,22 @@ function createModel(host){
   const coreGeo=new T.IcosahedronGeometry(.66,1);
   {const cc=[];for(let i=0;i<coreGeo.attributes.position.count;i++)cc.push(.34,.36,.33);coreGeo.setAttribute('color',new T.Float32BufferAttribute(cc,3));}
   const coreMat=std(0xffffff,{vertexColors:true,roughness:.95});
+  // rotor do cata-vento: 14 pás em roda virada para o sul (o leme aponta para o norte), girando com o vento
+  {
+    const [wx,wz]=WINDMILL.c,hy=groundY(wx,wz)+WINDMILL.h+.2;
+    const bladeMat=std(0xc9ccc8,{roughness:.45,metalness:.55,side:T.DoubleSide});
+    windRotor=new T.Group();windRotor.position.set(wx,hy,wz+.45);
+    const blade=new T.BoxGeometry(.34,1.45,.025);
+    for(let i=0;i<14;i++){
+      const a=i/14*Math.PI*2,arm=new T.Group();arm.rotation.z=a;
+      const b=new T.Mesh(blade,bladeMat);b.position.y=.95;b.rotation.y=.35;b.castShadow=true;arm.add(b);
+      windRotor.add(arm);
+    }
+    const ring=new T.Mesh(new T.TorusGeometry(1.62,.025,6,40),bladeMat);windRotor.add(ring);
+    const ring2=new T.Mesh(new T.TorusGeometry(.42,.02,6,24),bladeMat);windRotor.add(ring2);
+    const hub=new T.Mesh(new T.CylinderGeometry(.16,.16,.3,12).rotateX(Math.PI/2),bladeMat);windRotor.add(hub);
+    scene.add(windRotor);
+  }
   {
     const [wx,wz]=WINDMILL.c;
     const trees=siteData.trees.filter(([x,z])=>Math.hypot(x-wx,z-wz)>2.2);

@@ -745,11 +745,7 @@ def tower_windmill_bbq():
         for i in range(4):
             a, b = corners[i], corners[(i + 1) % 4]
             K.tube("travessa", (x + a[0] * s, -z - a[1] * s, y + hh * t), (x + b[0] * s, -z - b[1] * s, y + hh * t), .025, M["lattice"], 6)
-    hub = Vector((x, -z - .45, y + hh + .2))
-    for i in range(14):
-        a = i / 14 * 2 * math.pi
-        c = hub + Vector((math.sin(a) * .95, 0, math.cos(a) * .95))
-        K.obox("pa", c, (.32, .03, 1.45), (0, .35, -a), M["lattice"], bevel=0)
+    # o rotor de 14 pás é montado e gira no site (scene.js); aqui ficam só o eixo e o leme
     K.tube("eixo", (x, -z + .3, y + hh + .2), (x, -z + 2.2, y + hh + .2), .06, M["lattice"])
     K.obox("leme", (x, -z + 2.3, y + hh + .35), (.05, 1.2, 1.0), (0, 0, 0), M["lattice"], bevel=0)
     # churrasqueira
@@ -871,8 +867,10 @@ def entrada():
     t.image = image(os.path.join(REPO, "src", "assets", "site", "placa_fenix.png"))
     Ln.new(t.outputs["Color"], b.inputs["Base Color"])
     K.inp(b, "Roughness", .5)
-    px, pz = -116.0, -13.6
-    g = group(px, pz, -90)
+    # do lado de fora do portão, à direita de quem chega pela estrada, na beira da estrada e na frente da cerca viva, virada para a
+    # estrada (foto 0586). Rotação +90: a frente da placa (+y local do Blender) olha para o oeste, para a estrada.
+    px, pz = -123.7, -17.4
+    g = group(px, pz, 90)
     for sx in (-.75, .75):
         lbox(g, "poste_placa", .06, 1.6, .06, M["white"], sx, .8, 0)
     pl = lbox(g, "placa", 1.6, .9, .04, mp, 0, 1.35, -.04, bevel=0)
@@ -880,9 +878,11 @@ def entrada():
     me = pl.data
     uv = me.uv_layers.active or me.uv_layers.new()
     for poly in me.polygons:
+        frente = poly.normal.y > .5
         for li in poly.loop_indices:
             v = me.vertices[me.loops[li].vertex_index].co
-            uv.data[li].uv = ((v.x + .8) / 1.6, (v.z - .9) / .9)
+            # frente: imagem inteira, sem espelhar (a direita de quem olha é o -x local); verso e bordas: chapa lisa
+            uv.data[li].uv = ((.8 - v.x) / 1.6, (v.z + .45) / .9) if frente else (.5, .02)   # a caixa tem a origem no centro
 
 
 # ---------------------------------------------------------------- vegetação
