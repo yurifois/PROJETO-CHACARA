@@ -127,15 +127,18 @@ function createModel(host){
   const plasterN=tex('white_plaster_02-nor_gl.webp',1/1.6,false);
   const stone=tex('travertine-Color.webp',1/1.2),stoneN=tex('travertine-NormalGL.webp',1/1.2,false);
   const corrN=corrugatedNormal();
+  const zinc=tex('corrugated_iron-Diffuse.webp',1/1.6),zincN=tex('corrugated_iron-nor_gl.webp',1/1.6,false);
+  const fibroMap=tex('asbestos_sheet-Diffuse.webp',1/2),fibroN=tex('asbestos_sheet-nor_gl.webp',1/2,false);
   const wall=(color)=>std(color,{normalMap:plasterN,normalScale:new T.Vector2(.35,.35),roughness:.92});
   const sheet=(base,stripe,rust,props)=>{const m=std(0xffffff,{map:corrugated(base,stripe,rust),normalMap:corrN,normalScale:new T.Vector2(.9,.9),...props});m.map.repeat.set(1/2,1/2);m.normalMap.repeat.set(1/2,1/2*32);return m;};
   const M={
     tile:std(0xe8a07a,{map:roofTiles,normalMap:roofNormal,roughness:.78}),
     fadedtile:std(0xf2e2d6,{map:roofTiles,normalMap:roofNormal,roughness:.82}),
-    rust:sheet('#4d3128','#3d261f',1.0,{roughness:.8,metalness:.05}),
-    fibro:sheet('#8a8983','#77766f',0,{roughness:.92}),
-    bluemetal:sheet('#7f9fb6','#6b8aa1',0,{roughness:.5,metalness:.4}),
-    metallight:sheet('#d6d6d0','#c3c3bc',0,{roughness:.45,metalness:.45}),
+    // chapas com as mesmas texturas da Unreal (Poly Haven corrugated_iron e asbestos_sheet, 1,6 e 2 m)
+    rust:std(0xb4684a,{map:zinc,normalMap:zincN,roughness:.72,metalness:.15}),
+    fibro:std(0xffffff,{map:fibroMap,normalMap:fibroN,roughness:.9}),
+    bluemetal:std(0x7da2d6,{map:zinc,normalMap:zincN,roughness:.5,metalness:.35}),
+    metallight:std(0xffffff,{map:zinc,normalMap:zincN,roughness:.45,metalness:.4}),
     tarp:std(0x3d8bd0,{roughness:.6}),
     wood:std(0x9c7a56,{map:planks,normalMap:planksN,roughness:.85}),
     shade:std(0x24282a,{roughness:.95,side:T.DoubleSide}),
@@ -522,7 +525,8 @@ function createModel(host){
     const cores=new T.InstancedMesh(coreGeo,coreMat,trees.length);
     const trunks=new T.InstancedMesh(new T.CylinderGeometry(.55,.85,1,7).translate(0,.5,0),trunkMat,trees.length);
     const o=new T.Object3D(),c=new T.Color();let ti=0;
-    for(const [x,z,r,cr,cg,cb] of trees){
+    for(const [x,z,r,cr,cg,cb,ring] of trees){
+      if(ring&&!HQ)continue; // mata em volta: só no computador
       const y=groundY(x,z),rr=Math.max(1.3,r);
       const h=clamp(rr*1.55+2.6,3.2,17)*rnd(.88,1.14);
       const ci=classes.findIndex(k=>rr<k.max),vi=rng()<.5?0:1;

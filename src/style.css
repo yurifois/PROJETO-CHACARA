@@ -28,3 +28,21 @@ footer{padding:0 2px 14px;font-size:12px;color:var(--muted)}
 @media(max-width:620px){.masthead{height:54px}.wordmark{font-size:25px}.emblem{width:29px;height:29px;font-size:18px}.outline{padding:6px 8px;font-size:11px}main{padding-top:10px}.viewer{height:clamp(380px,calc(100svh - 175px),700px)}.tools{right:9px;top:11px}.tools button,.fullscreen-exit{width:33px;height:33px}.fullscreen-exit{top:11px;left:9px}.switches{bottom:8px;right:8px}.hint{display:none}.compass{left:9px;bottom:auto;top:40px}.head-actions a.outline{display:none}.areas button{padding:7px 11px}footer{font-size:11px}}
 
 .label.cota{background:#2e4638e0;color:#fff4dc;border-color:#2e4638;font-size:10.5px;padding:2px 8px;font-variant-numeric:tabular-nums}.label.cota::after{background:#fff4dc}
+/* visita 360° e filme */
+.outline.accent{border-color:#c5ab7aa0;color:var(--gold)}
+.pins{position:absolute;inset:0;pointer-events:none;overflow:hidden}.pins[hidden]{display:none}
+.pin{position:absolute;left:0;top:0;pointer-events:auto;display:flex;align-items:center;gap:6px;border:1px solid #c5ab7a;border-radius:16px;background:#17241fe6;color:#fff6e2;padding:3px 10px 3px 3px;font-size:11.5px;font-weight:700;white-space:nowrap;box-shadow:0 4px 12px #0005;will-change:transform}
+.pin b{display:grid;place-items:center;height:22px;padding:0 6px;border-radius:11px;background:#c5ab7a;color:#17241f;font-size:10.5px}
+.pin:hover{background:#294638}.pin::after{content:'';position:absolute;left:50%;bottom:-8px;width:1px;height:8px;background:#c5ab7a}
+.overlay{position:absolute;inset:0;z-index:5;background:#0d1411;display:flex;flex-direction:column}.overlay[hidden]{display:none}
+.overlay-head{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:12px 16px;background:linear-gradient(#000a,#0000);pointer-events:none;z-index:2}
+.overlay-head h2{margin:0;font-family:Cormorant,Georgia,serif;font-size:26px;font-weight:600;color:#fff6e2;text-shadow:0 1px 4px #000a}
+.overlay .close{pointer-events:auto;width:40px;height:40px;border-radius:50%;border:1px solid #ffffff55;background:#0008;color:#fff;font-size:24px;line-height:1}
+.overlay .close:hover{background:#000c}
+.pano-stage,.pano-stage canvas{width:100%;height:100%;display:block}.pano-stage canvas{cursor:grab;touch-action:none}.pano-stage canvas:active{cursor:grabbing}
+.pano-hint{position:absolute;left:16px;bottom:62px;margin:0;font-size:11px;color:#f8f6ee;text-shadow:0 1px 3px #000c;pointer-events:none}
+.pano-list{position:absolute;left:0;right:0;bottom:0;display:flex;gap:5px;padding:10px 12px;overflow-x:auto;background:linear-gradient(#0000,#000b)}
+.pano-list button{border:1px solid #ffffff40;border-radius:6px;background:#0007;color:#fff6e2;padding:7px 13px;font-size:12.5px;font-weight:700;white-space:nowrap}
+.pano-list button[aria-pressed=true]{background:#c5ab7a;color:#17241f;border-color:#c5ab7a}
+.film video{width:100%;height:100%;background:#000;object-fit:contain}
+@media(max-width:620px){.head-actions .outline.accent{padding:6px 8px}.overlay-head h2{font-size:20px}.pano-hint{display:none}}

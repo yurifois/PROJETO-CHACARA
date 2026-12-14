@@ -57,7 +57,7 @@ function runViewer(){
     return {el,pos:new T.Vector3(l.p[0],y+l.h,l.p[1]),num:!!l.n,cota:!!l.cota};
   });
   const tmp=new T.Vector3();
-  function updateLabels(){
+  let updateLabels=function(){
     if(labelLayer.hidden)return;
     const w=stage.clientWidth,h=stage.clientHeight;
     for(const l of labels){
@@ -171,5 +171,80 @@ function runViewer(){
   fs.addEventListener('click',()=>viewer.requestFullscreen().catch(()=>{}));
   fsExit.addEventListener('click',()=>document.exitFullscreen().catch(()=>{}));
   canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();loading.textContent='O navegador perdeu a conexão com o 3D. Recarregue a página.';loading.hidden=false;});
-  window.__fenix={camera,orbit,dest,selectView};
+  // ---------- visita 360°: panoramas renderizados na Unreal Engine 5 ----------
+  const pinLayer=document.getElementById('pins');
+  const pins=PANOS.map(p=>{
+    const b=document.createElement('button');b.type='button';b.className='pin';
+    b.innerHTML=`<b>360°</b><span>${p.t}</span>`;b.title=`Ver ${p.t} em 360°`;
+    b.addEventListener('click',()=>openPano(p.id));pinLayer.append(b);
+    const y=p.h>5?groundY(p.x,p.z)+Math.min(p.h,22):groundY(p.x,p.z)+4;
+    return {el:b,pos:new T.Vector3(p.x,y,p.z),drone:p.h>5};
+  });
+  const tmp2=new T.Vector3();
+  function updatePins(){
+    if(pinLayer.hidden)return;
+    const w=stage.clientWidth,h=stage.clientHeight;
+    for(const p of pins){
+      tmp2.copy(p.pos).project(camera);
+      const d=camera.position.distanceTo(p.pos);
+      const show=!p.drone&&tmp2.z<1&&Math.abs(tmp2.x)<1&&Math.abs(tmp2.y)<1&&d<260; // drones ficam só na lista da visita
+      p.el.style.visibility=show?'visible':'hidden';
+      if(show)p.el.style.transform=`translate(-50%,-100%) translate(${(tmp2.x*.5+.5)*w}px,${(-tmp2.y*.5+.5)*h}px)`;
+    }
+  }
+  const panoBox=document.getElementById('pano'),panoList=document.getElementById('pano-list');
+  PANOS.forEach(p=>{const b=document.createElement('button');b.type='button';b.dataset.pano=p.id;b.textContent=p.t;
+    b.addEventListener('click',()=>openPano(p.id));panoList.append(b);});
+  const big=renderer.capabilities.maxTextureSize>=8192&&!matchMedia('(pointer: coarse)').matches;
+  let pv=null;
+  function panoViewer(){
+    const r=new T.WebGLRenderer({antialias:false});r.setPixelRatio(Math.min(devicePixelRatio,2));
+    r.outputColorSpace=T.SRGBColorSpace;
+    document.getElementById('pano-stage').append(r.domElement);
+    const sc=new T.Scene(),cam=new T.PerspectiveCamera(75,1,.1,100);
+    const mat=new T.MeshBasicMaterial({side:T.DoubleSide});
+    sc.add(new T.Mesh(new T.SphereGeometry(50,96,64).scale(-1,1,1),mat));
+    const st={lon:0,lat:0,fov:75,open:false};
+    const fitP=()=>{const w=panoBox.clientWidth,h=panoBox.clientHeight;if(!w)return;cam.aspect=w/h;cam.updateProjectionMatrix();r.setSize(w,h,false);};
+    new ResizeObserver(fitP).observe(panoBox);
+    const draw=()=>{if(!st.open)return;cam.fov=st.fov;cam.updateProjectionMatrix();
+      const th=Math.PI/2-st.lat;cam.lookAt(Math.cos(st.lon)*Math.sin(th),Math.cos(th),Math.sin(st.lon)*Math.sin(th));
+      r.render(sc,cam);requestAnimationFrame(draw);};
+    const cv=r.domElement,pts=new Map();
+    cv.addEventListener('pointerdown',e=>{pts.set(e.pointerId,{x:e.clientX,y:e.clientY});cv.setPointerCapture(e.pointerId);});
+    cv.addEventListener('pointermove',e=>{const o=pts.get(e.pointerId);if(!o)return;
+      const k=st.fov/75*.0042;st.lon-=(e.clientX-o.x)*k;st.lat=clamp(st.lat+(e.clientY-o.y)*k,-1.45,1.45);o.x=e.clientX;o.y=e.clientY;});
+    for(const n of ['pointerup','pointercancel'])cv.addEventListener(n,e=>pts.delete(e.pointerId));
+    cv.addEventListener('wheel',e=>{e.preventDefault();st.fov=clamp(st.fov*Math.exp(clamp(e.deltaY,-120,120)*.0012),30,95);},{passive:false});
+    const loader=new T.TextureLoader();
+    return {st,fitP,draw,load(url,done){loader.load(url,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;
+      if(mat.map)mat.map.dispose();mat.map=t;mat.needsUpdate=true;done();});}};
+  }
+  function openPano(id){
+    const p=PANOS.find(q=>q.id===id);if(!p)return;
+    pv=pv||panoViewer();
+    panoBox.hidden=false;pv.st.open=true;pv.fitP();
+    document.getElementById('pano-title').textContent=p.t;
+    const msg=document.getElementById('pano-loading');msg.hidden=false;
+    panoList.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.pano===id)));
+    pv.load(`pano/${id}${big?'':'-4k'}.jpg`,()=>{msg.hidden=true;});
+    // u = 0,5 da imagem olha para +x da maquete; u cresce para +z
+    pv.st.lon=Math.atan2(p.look[1]-p.z,p.look[0]-p.x)+Math.PI;pv.st.lat=p.h>5?-.5:0;pv.st.fov=75;
+    requestAnimationFrame(pv.draw);
+  }
+  function closePano(){if(pv)pv.st.open=false;panoBox.hidden=true;}
+  document.getElementById('pano-close').addEventListener('click',closePano);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'){closePano();closeFilm();}});
+  document.getElementById('open-pano').addEventListener('click',()=>openPano(PANOS[0].id));
+
+  // ---------- filme ----------
+  const film=document.getElementById('film'),video=film.querySelector('video');
+  function closeFilm(){video.pause();film.hidden=true;}
+  document.getElementById('open-film').addEventListener('click',()=>{film.hidden=false;if(!video.src)video.src='filme.mp4';video.play().catch(()=>{});});
+  document.getElementById('film-close').addEventListener('click',closeFilm);
+
+  const _lab=updateLabels;updateLabels=()=>{_lab();updatePins();};
+  labBtn.addEventListener('click',()=>{pinLayer.hidden=labelLayer.hidden;});
+  window.__fenix={camera,orbit,dest,selectView,openPano};
 }
+

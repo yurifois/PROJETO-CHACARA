@@ -116,3 +116,15 @@ const VIEWS={
   cerca:{target:[-104,2,-30],az:-1.2,tilt:1.25,dist:42},
   desnivel:{target:[-60,1,0],az:-1.05,tilt:1.22,dist:240},
 };
+// pontos das fotos 360° (mesmos de tools/unreal/video.py, modo "pano"): x, z e altura da câmera em metros; look = para onde abre olhando
+const PANOS=[
+  {id:'portao',t:'Portão de entrada',x:-121,z:-6.2,h:1.7,look:[-100,-6.2]},
+  {id:'entrada',t:'Entrada',x:-102,z:-9,h:1.7,look:[-60,-40]},
+  {id:'casa1',t:'Casa 1',x:-68,z:-47,h:1.7,look:[-55,-56]},
+  {id:'piscina',t:'Piscina',x:-50,z:-31,h:1.7,look:[-53,-41]},
+  {id:'casa2',t:'Casa 2',x:-38,z:4,h:1.7,look:[-26,15]},
+  {id:'casas3e4',t:'Casas 3 e 4',x:12,z:-36,h:1.7,look:[10,-20]},
+  {id:'caseiro',t:'Caseiro e depósitos',x:45,z:34,h:1.7,look:[62,42]},
+  {id:'drone_baixo',t:'Drone sobre as casas',x:-30,z:-20,h:30,look:[-40,-40]},
+  {id:'drone_alto',t:'Drone no alto',x:-20,z:-5,h:90,look:[-20,-5.1]},
+];
