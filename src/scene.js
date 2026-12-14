@@ -324,7 +324,7 @@ function createModel(host){
   const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.3,transparent:true,opacity:.78});
   const placaMat=std(0xffffff,{map:tex('placa_fenix.png'),roughness:.6});placaMat.map.wrapS=placaMat.map.wrapT=T.ClampToEdgeWrapping;placaMat.map.flipY=false;
   const MATS={
-    telha:tri(T_TILE,0xffffff,{roughness:.78}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82}),
+    telha:tri(T_TILE,0xe6d4c8,{roughness:.8}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82}),
     zinco_ferrugem:tri(T_ZINC,0xa8634a,{roughness:.7,metalness:.2}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
     zinco_claro:tri(T_ZINC,0xffffff,{roughness:.45,metalness:.4}),fibrocimento:tri(T_FIBRO,0xffffff,{roughness:.9}),
     madeira:tri(T_WOOD,0x9c7a56,{c:.8}),tabuas:tri(T_WOOD,0x8b6a49,{c:.8}),esteio:tri(T_WOOD,0x6b4e36,{c:.8}),porta:tri(T_WOOD,0x5e3f2a,{c:.8}),
@@ -339,7 +339,7 @@ function createModel(host){
     caixilho:std(0xf2efe8,{roughness:.45}),forro:std(0xd9d3c7,{roughness:.95,side:T.DoubleSide}),
     ferro:std(0x2b2e30,{roughness:.45,metalness:.75}),portao_verde:std(0x2f6b3d,{roughness:.45,metalness:.5}),
     trelica:std(0x8f9496,{roughness:.4,metalness:.8}),tela:std(0x9da3a0,{roughness:.5,metalness:.6,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false}),
-    caixa_dagua:std(0xeef0ee,{roughness:.4}),tanque_azul:std(0x2f6fb5,{roughness:.4}),lona_azul:std(0x3a74b0,{roughness:.62}),
+    caixa_dagua:std(0xeef0ee,{roughness:.4}),tanque_azul:std(0x2f6fb5,{roughness:.4}),lona_azul:std(0x4d6f8e,{roughness:.72}),
     sombrite:std(0x26292b,{roughness:.95,side:T.DoubleSide}),plastico_estufa:std(0xe9e6da,{roughness:.45,transparent:true,opacity:.86,side:T.DoubleSide,depthWrite:false,emissive:0x1c1b16}),
     vidro:glassMat,vidro_varanda:glassMat,agua:waterMat,azulejo_piscina:poolTileMat,placa_fenix:placaMat,
     inox:std(0xd8dcdf,{roughness:.18,metalness:1}),borda_piscina:std(0xb8e6ef,{roughness:.3}),

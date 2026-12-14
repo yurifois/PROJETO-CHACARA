@@ -427,6 +427,14 @@ def building(s):
     else:
         for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
             lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
+    # lados com outro acabamento: casa 2 de madeira com o lado leste e a ponta norte rebocados de branco;
+    # num telheiro aberto, lona ou cortina pendurada do beiral até o chão
+    for lado, mat in s.get("sideMats", {}).items():
+        sg = 1 if lado[0] == "+" else -1
+        if lado[1] == "x":
+            lbox(g, "parede_lado", .03, s["h"], dd - .02, M[mat], sg * (ww / 2 + .015), s["h"] / 2 + .15, 0, bevel=0)
+        else:
+            lbox(g, "parede_lado", ww - .02, s["h"], .03, M[mat], 0, s["h"] / 2 + .15, sg * (dd / 2 + .015), bevel=0)
     axis = s.get("axis") or ("x" if w >= d else "z")
     tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
     mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .07)
@@ -438,7 +446,9 @@ def building(s):
                 tri = [(-ww / 2, 0, sg * dd / 2), (ww / 2, 0, sg * dd / 2), (0, rise, sg * dd / 2)]
             else:
                 tri = [(sg * ww / 2, 0, -dd / 2), (sg * ww / 2, 0, dd / 2), (sg * ww / 2, rise, 0)]
-            mesh_from_tris("oitao", [tri], M.get(s.get("endMat") or s.get("wall"), M["white"]) if s.get("wall") != "glass" else M["frame"], g, s["h"] + .15, .15)
+            lado = ("+" if sg > 0 else "-") + ("z" if swap else "x")
+            mat_o = s.get("sideMats", {}).get(lado) or s.get("endMat") or s.get("wall")
+            mesh_from_tris("oitao", [tri], M.get(mat_o, M["white"]) if s.get("wall") != "glass" else M["frame"], g, s["h"] + .15, .15)
     for v in s.get("porches", []):
         porch(g, s, w, d, v)
     for p in s.get("patches", []):
@@ -722,6 +732,7 @@ def gates():
     for hy in (.2, 2.0):
         K.box("travessa", gx + .01, gx + .09, -(gz + hw - .15), -(gz - hw + .15), y + hy - .05, y + hy + .05, M["iron"], bevel=0)
     entrada()
+    meio_fios()
     gx, gz = D["GATE2"]["c"]
     y, hw, hh = ground(gx, gz), D["GATE2"]["width"] / 2, D["GATE2"]["height"]
     for s in (-1, 1):
@@ -731,6 +742,16 @@ def gates():
         K.box("grade2", xx - .025, xx + .025, -gz - .025, -gz + .025, y + .15, y + hh - .15, M["green"], bevel=0)
     for hy in (.25, hh / 2, hh - .25):
         K.box("travessa2", gx - hw, gx + hw, -gz - .04, -gz + .04, y + hy - .06, y + hy + .06, M["green"], bevel=0)
+
+
+def meio_fios():
+    """Meio-fios brancos de 14 × 16 cm ao longo das linhas CURBS (tiradas da ortofoto)."""
+    for linha in D.get("CURBS", []):
+        for (x0, z0), (x1, z1) in zip(linha, linha[1:]):
+            L = math.hypot(x1 - x0, z1 - z0)
+            mx, mz = (x0 + x1) / 2, (z0 + z1) / 2
+            ang = math.atan2(-(z1 - z0), x1 - x0)
+            K.obox("meio_fio", (mx, -mz, ground(mx, mz) + .05), (L + .12, .14, .2), (0, 0, ang), M["white"], bevel=.02)
 
 
 def entrada():
