@@ -11,6 +11,7 @@ import json
 import math
 import os
 import random
+import re
 import sys
 
 import bmesh
@@ -176,6 +177,8 @@ def alpha_mat(name, img_path, tint=(1, 1, 1), rough=.6, translucent=.25):
 
 M["water"] = water_mat()
 M["poolTile"] = K.principled("azulejo_piscina", lin("#5ec8de"), rough=.25)
+M["poolRim"] = K.principled("borda_piscina", lin("#9fdcea"), rough=.3)
+M["inox"] = K.principled("inox", lin("#d8dcdf"), rough=.2, metal=1.0)
 M["plastic"] = K.principled("plastico_estufa", lin("#eef0ea"), rough=.35)
 K.inp(M["plastic"].node_tree.nodes["Principled BSDF"], ["Transmission Weight", "Transmission"], .7)
 M["shade"] = K.principled("sombrite", lin("#26292b"), rough=.95)
@@ -480,22 +483,69 @@ def construcoes():
     gates()
 
 
+def rounded(x0, z0, x1, z1, r, inset=0.0, n=8):
+    """Retângulo de cantos arredondados (piscina de fibra), em coordenadas do Blender (x, -z)."""
+    x0, z0, x1, z1, r = x0 + inset, z0 + inset, x1 - inset, z1 - inset, max(.05, r - inset)
+    pts = []
+    for cx, cz, a0 in [(x1 - r, z0 + r, -90), (x1 - r, z1 - r, 0), (x0 + r, z1 - r, 90), (x0 + r, z0 + r, 180)]:
+        for k in range(n + 1):
+            a = math.radians(a0 + 90 * k / n)
+            pts.append((cx + r * math.cos(a), -(cz + r * math.sin(a))))
+    return pts[::-1]
+
+
+def cut(obj, cutter):
+    """Aplica o recorte booleano na hora e apaga o cortador (o cortador escondido não pode ir para o FBX/GLB)."""
+    mod = obj.modifiers.new("recorte", "BOOLEAN")
+    mod.object = cutter
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    bpy.context.view_layer.objects.active = obj
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+    bpy.data.objects.remove(cutter)
+
+
 def pool():
+    """Piscina de fibra (fotos 0583, 0585, 0603): cantos arredondados, borda clara, água 8 cm abaixo do deck,
+    escadinha de inox, chuveirinho no deck e duas espreguiçadeiras brancas."""
     P = D["POOL"]
     wx0, wz0, wx1, wz1 = P["water"]
     y0 = ground(-53, -41) + .08
+    top = y0 + .1
     poly = [(x, -z) for x, z in P["deck"]]
-    deck = K.prism("deck", poly, lambda x, y: y0 + .1, .45, M["deck"])  # topo em y0+.1; a água fica 6 cm acima
-    # recorte do espelho d'água no deck
-    # sem recorte booleano: o cortador escondido ia para o FBX como um bloco de 1 m sobre a piscina
-    K.box("fundo", wx0, wx1, -wz1, -wz0, y0 - 1.5, y0 - 1.4, M["poolTile"], bevel=0)
-    for (a0, a1, b0, b1) in [(wx0 - .1, wx0, -wz1, -wz0), (wx1, wx1 + .1, -wz1, -wz0), (wx0, wx1, -wz0, -wz0 + .1), (wx0, wx1, -wz1 - .1, -wz1)]:
-        K.box("borda", a0, a1, b0, b1, y0 - 1.5, y0 + .1, M["poolTile"], bevel=0)
-    # o recorte booleano não vai no FBX: a lâmina d'água fica 2 cm acima do deck, como a piscina cheia vista do alto
-    K.box("agua", wx0, wx1, -wz1, -wz0, y0 - 1.45, y0 + .16, M["water"], bevel=0)
+    deck = K.prism("deck", poly, lambda x, y: top, .45, M["deck"])
+    R = .75
+    cut(deck, K.prism("cortador", rounded(wx0, wz0, wx1, wz1, R), lambda x, y: top + .5, 2.5, M["deck"]))
+    casco = K.prism("casco", rounded(wx0, wz0, wx1, wz1, R), lambda x, y: top - .01, 1.55, M["poolTile"])
+    cut(casco, K.prism("cortador", rounded(wx0, wz0, wx1, wz1, R, .07), lambda x, y: top + .5, 1.98, M["poolTile"]))
+    borda = K.prism("borda", rounded(wx0, wz0, wx1, wz1, R, -.14), lambda x, y: top + .025, .05, M["poolRim"])
+    cut(borda, K.prism("cortador", rounded(wx0, wz0, wx1, wz1, R, .02), lambda x, y: top + .5, 1.0, M["poolRim"]))
+    K.prism("agua", rounded(wx0, wz0, wx1, wz1, R, .07), lambda x, y: top - .08, 1.38, M["water"])
+    # escadinha de inox no canto oeste: dois corrimãos em arco e três degraus
+    ex, ez = wx0 + .9, wz1 - .07
+    for dx in (-.28, .28):
+        pts = [(ex + dx, ez + .55, top), (ex + dx, ez + .55, top + .85), (ex + dx, ez + .1, top + .95), (ex + dx, ez - .15, top + .6), (ex + dx, ez - .15, top - .9)]
+        for (ax, az, ay), (bx, bz, by) in zip(pts, pts[1:]):
+            L = math.dist((ax, az, ay), (bx, bz, by))
+            c = ((ax + bx) / 2, -(az + bz) / 2, (ay + by) / 2)
+            tilt = math.atan2(math.hypot(bx - ax, bz - az), by - ay)
+            K.obox("inox", c, (.04, .04, L + .03), (tilt, 0, 0) if bz <= az else (-tilt, 0, 0), M["inox"], bevel=.012)
+    for k in range(3):
+        K.box("degrau", ex - .26, ex + .26, -(ez - .12) - .04, -(ez - .12) + .04, top - .3 - k * .3, top - .27 - k * .3, M["inox"], bevel=.005)
+    # chuveirinho de inox no deck, na ponta leste
+    sx, sz = -45.4, -44.9
+    K.cyl("chuveiro", sx, -sz, .035, top, top + 2.25, M["inox"], verts=12)
+    K.obox("chuveiro", (sx - .2, -sz, top + 2.22), (.42, .035, .035), (0, 0, 0), M["inox"], bevel=.01)
+    K.cyl("chuveiro", sx - .4, -sz, .09, top + 2.12, top + 2.2, M["inox"], verts=16)
+    K.box("ralo", sx - .35, sx + .35, -sz - .35, -sz + .35, top, top + .01, M["inox"], bevel=0)
+    # espreguiçadeiras brancas: assento inclinado, encosto e pés
     for dz in (-.8, .8):
         z = -39.9 + dz * 1.1
-        K.box("espreguicadeira", -50.55, -48.65, -z - .35, -z + .35, y0 + .12, y0 + .42, M["frame"], bevel=.03)
+        K.box("espreguicadeira", -50.6, -49.0, -z - .33, -z + .33, top + .28, top + .34, M["frame"], bevel=.03)
+        K.obox("espreguicadeira", (-48.65, -z, top + .5), (.75, .66, .06), (0, math.radians(-50), 0), M["frame"], bevel=.03)
+        for px in (-50.45, -49.15):
+            for pz in (-.27, .27):
+                K.box("espreguicadeira", px - .03, px + .03, -z + pz - .03, -z + pz + .03, top, top + .3, M["frame"], bevel=.01)
     fx0, fz0, fx1, fz1 = D["FLOWERBED"]
     for zz in (fz0, fz1):
         K.box("mureta", fx0, fx1, -zz - .06, -zz + .06, ground(fx0, zz) - .1, ground(fx0, zz) + .45, M["white"], bevel=.01)
@@ -885,6 +935,70 @@ def flight_camera():
 # ---------------------------------------------------------------- montagem e render
 terrain()
 construcoes()
+if OPTS.get("glb"):
+    # Para o site (Three.js): as construções num GLB, uma malha por material, sem terreno nem vegetação.
+    # O site aplica as texturas por projeção triplanar em metros (como na Unreal), então não vão UVs nem imagens.
+    dest = os.path.join(REPO, "public", "modelo")
+    os.makedirs(dest, exist_ok=True)
+    for ob in list(bpy.data.objects):
+        if ob.type != "MESH" and ob.type != "CURVE":
+            continue
+        if ob.name.startswith(("terreno", "entorno")) or "gazania" in ob.name.lower() or not ob.visible_get():
+            bpy.data.objects.remove(ob)
+    bpy.ops.object.select_all(action="DESELECT")
+    for ob in list(bpy.context.view_layer.objects):
+        if ob.type in {"CURVE", "MESH"}:
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.convert(target="MESH")
+    # tira hierarquia (grupos) mantendo a posição, e separa objetos de vários materiais
+    for ob in list(bpy.data.objects):
+        if ob.type == "MESH":
+            mw = ob.matrix_world.copy()
+            ob.parent = None
+            ob.matrix_world = mw
+    for ob in [o for o in bpy.data.objects if o.type != "MESH"]:
+        bpy.data.objects.remove(ob)
+    for ob in list(bpy.data.objects):
+        if len(ob.data.materials) > 1:
+            bpy.ops.object.select_all(action="DESELECT")
+            ob.select_set(True)
+            bpy.context.view_layer.objects.active = ob
+            bpy.ops.object.mode_set(mode="EDIT")
+            bpy.ops.mesh.separate(type="MATERIAL")
+            bpy.ops.object.mode_set(mode="OBJECT")
+    grupos = {}
+    for ob in list(bpy.data.objects):
+        if ob.type != "MESH" or not ob.data.polygons:
+            bpy.data.objects.remove(ob)
+            continue
+        mat = ob.data.materials[0] if ob.data.materials else None
+        grupos.setdefault(mat.name if mat else "sem_material", []).append(ob)
+    for nome, obs in grupos.items():
+        bpy.ops.object.select_all(action="DESELECT")
+        for ob in obs:
+            ob.select_set(True)
+        bpy.context.view_layer.objects.active = obs[0]
+        if len(obs) > 1:
+            bpy.ops.object.join()
+        ob = bpy.context.view_layer.objects.active
+        bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+        ob.name = ob.data.name = re.sub(r"\.\d+$", "", nome)
+        while len(ob.data.uv_layers) and not nome.startswith("placa"):   # só a placa usa UV (a imagem)
+            ob.data.uv_layers.remove(ob.data.uv_layers[0])
+        for a in list(ob.data.color_attributes):
+            ob.data.color_attributes.remove(a)
+    # materiais simples com o mesmo nome: o site troca cada um pelo material PBR dele
+    for m in list(bpy.data.materials):
+        if m.users:
+            m.use_nodes = False
+    tris = sum(len(o.data.polygons) for o in bpy.data.objects if o.type == "MESH")
+    print("GLB", len(grupos), "materiais", tris, "faces", flush=True)
+    bpy.ops.export_scene.gltf(filepath=os.path.join(dest, "construcoes.glb"), export_format="GLB",
+                              export_texcoords=True, export_normals=True, export_materials="EXPORT",
+                              export_apply=True, export_yup=True, export_cameras=False, export_lights=False,
+                              export_image_format="NONE")
+    sys.exit(0)
 if OPTS.get("fbx"):
     # Para o Unreal: só a estrutura (terreno, casas, muros, portões) em FBX; vegetação vai como posições,
     # para o Unreal plantar com assets Megascans (cerca viva, árvores, palmeiras).

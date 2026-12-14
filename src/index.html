@@ -26,6 +26,12 @@
       <div id="stage" class="stage"></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="pins" class="pins"></div>
+      <div id="walk-pad" class="walk-pad" hidden aria-label="Controles do modo caminhar">
+        <p>Caminhar · W A S D ou setas · arraste para olhar · Shift corre</p>
+        <div class="pad"><button type="button" data-move="tl" aria-label="Virar à esquerda">↶</button><button type="button" data-move="f" aria-label="Andar para frente">▲</button><button type="button" data-move="tr" aria-label="Virar à direita">↷</button>
+        <button type="button" data-move="l" aria-label="Passo à esquerda">◀</button><button type="button" data-move="b" aria-label="Andar para trás">▼</button><button type="button" data-move="r" aria-label="Passo à direita">▶</button></div>
+        <button type="button" data-exit class="exit">Sair</button>
+      </div>
       <div id="pano" class="overlay pano" hidden role="dialog" aria-label="Visita em 360°">
         <div id="pano-stage" class="pano-stage"></div>
         <div class="overlay-head"><h2 id="pano-title">Visita 360°</h2><button type="button" id="pano-close" class="close" aria-label="Fechar a visita 360°">×</button></div>
@@ -47,6 +53,7 @@
       <div class="compass" title="Norte geográfico" aria-hidden="true"><div id="compass-needle" class="needle"><span>N</span></div></div>
       <div class="switches" aria-label="Opções da cena">
         <button type="button" id="toggle-sat" aria-pressed="true">Satélite no entorno</button>
+        <button type="button" id="toggle-walk" aria-pressed="false" title="Andar pela chácara na altura dos olhos">Caminhar</button>
         <button type="button" id="toggle-labels" aria-pressed="true">Rótulos</button>
         <span class="sep"></span>
         <button type="button" data-light="day" aria-pressed="true">Dia</button>

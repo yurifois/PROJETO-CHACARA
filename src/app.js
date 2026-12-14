@@ -77,8 +77,53 @@ function runViewer(){
   }
 
   let last=0;
+  // ---------- modo caminhar: câmera na altura dos olhos, WASD/setas ou botões, arrastar para olhar ----------
+  const walk={on:false,x:0,z:0,yaw:0,pitch:0,keys:new Set(),hold:null};
+  const walkBox=document.getElementById('walk-pad'),walkBtn=document.getElementById('toggle-walk');
+  const ray=new T.Raycaster();
+  function blocked(x,z,nx,nz){
+    if(!model.solids.length)return false;
+    const y=groundY(x,z)+1.1,d=Math.hypot(nx-x,nz-z);if(d<1e-4)return false;
+    ray.set(new T.Vector3(x,y,z),new T.Vector3((nx-x)/d,0,(nz-z)/d));ray.far=d+.45;
+    return ray.intersectObjects(model.solids,true).some(h=>!/agua|tela|plastico/.test(h.object.material.name||''));
+  }
+  function setWalk(on){
+    walk.on=on;walkBtn.setAttribute('aria-pressed',String(on));walkBox.hidden=!on;stage.classList.toggle('walking',on);
+    labelLayer.style.visibility=on?'hidden':'';pinLayer.style.visibility=on?'hidden':'';
+    if(on){const t=orbit.target;walk.x=camera.position.x;walk.z=camera.position.z;
+      // começa no chão, alguns metros antes do ponto que estava no centro da tela
+      const dx=walk.x-t.x,dz=walk.z-t.z,d=Math.hypot(dx,dz)||1;walk.x=t.x+dx/d*Math.min(d,14);walk.z=t.z+dz/d*Math.min(d,14);
+      walk.yaw=Math.atan2(t.x-walk.x,t.z-walk.z);walk.pitch=-.05;}
+    else{const f=dirOf();dest.target.set(walk.x+f.x*12,groundY(walk.x,walk.z),walk.z+f.z*12);dest.dist=40;dest.tilt=1.05;dest.az=walk.yaw+Math.PI;
+      orbit.target.copy(dest.target);orbit.dist=dest.dist;orbit.tilt=dest.tilt;orbit.az=dest.az;}
+  }
+  const dirOf=()=>({x:Math.sin(walk.yaw),z:Math.cos(walk.yaw)});
+  walkBtn.addEventListener('click',()=>setWalk(!walk.on));
+  document.addEventListener('keydown',e=>{if(!walk.on||e.target.closest?.('input,textarea'))return;
+    const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){walk.keys.add(k);e.preventDefault();}
+    if(k==='escape')setWalk(false);});
+  document.addEventListener('keyup',e=>walk.keys.delete(e.key.toLowerCase()));
+  walkBox.querySelectorAll('[data-move]').forEach(b=>{
+    const start=e=>{e.preventDefault();walk.hold=b.dataset.move;},stop=()=>{walk.hold=null;};
+    b.addEventListener('pointerdown',start);for(const n of ['pointerup','pointerleave','pointercancel'])b.addEventListener(n,stop);});
+  walkBox.querySelector('[data-exit]').addEventListener('click',()=>setWalk(false));
+  function stepWalk(dt){
+    const K=walk.keys,h=walk.hold;let f=0,r=0,turn=0;
+    if(K.has('w')||K.has('arrowup')||h==='f')f+=1;if(K.has('s')||K.has('arrowdown')||h==='b')f-=1;
+    if(K.has('d')||h==='r')r+=1;if(K.has('a')||h==='l')r-=1;
+    if(K.has('arrowleft')||h==='tl')turn+=1;if(K.has('arrowright')||h==='tr')turn-=1;
+    walk.yaw+=turn*dt*.0018;
+    const sp=(K.has('shift')?6:2.6)*dt/1000,d=dirOf();
+    const nx=walk.x+(d.x*f-d.z*r)*sp,nz=walk.z+(d.z*f+d.x*r)*sp;
+    if((f||r)&&!blocked(walk.x,walk.z,nx,nz)){walk.x=clamp(nx,-420,420);walk.z=clamp(nz,-420,420);}
+    const eye=groundY(walk.x,walk.z)+1.65;
+    camera.position.set(walk.x,eye,walk.z);
+    camera.lookAt(walk.x+Math.sin(walk.yaw)*Math.cos(walk.pitch),eye+Math.sin(walk.pitch),walk.z+Math.cos(walk.yaw)*Math.cos(walk.pitch));
+  }
   function tick(ts){
     const dt=Math.min(64,Math.max(0,ts-last));last=ts;
+    if(walk.on){camera.fov!==62&&(camera.fov=62,camera.updateProjectionMatrix());stepWalk(dt);updateLabels();updateCompass();render(camera,ts);requestAnimationFrame(tick);return;}
+    if(camera.fov!==40){camera.fov=40;camera.updateProjectionMatrix();}
     const k=reduce.matches?1:1-Math.exp(-dt/110);
     orbit.az+=(dest.az-orbit.az)*k;orbit.tilt+=(dest.tilt-orbit.tilt)*k;
     orbit.dist+=(dest.dist-orbit.dist)*k;orbit.target.lerp(dest.target,k);
@@ -135,24 +180,25 @@ function runViewer(){
       const prev=Math.hypot(old.x-other.x,old.y-other.y),now=Math.hypot(ev.clientX-other.x,ev.clientY-other.y);
       if(prev>3&&now>3)zoom(prev/now,(ev.clientX+other.x)/2,(ev.clientY+other.y)/2);
       pan(dx/2,dy/2);
-    }else if(mode==='pan')pan(dx,dy);else rotate(dx,dy);
+    }else if(walk.on){walk.yaw-=dx*.004;walk.pitch=clamp(walk.pitch-dy*.004,-1.2,1.2);}
+    else if(mode==='pan')pan(dx,dy);else rotate(dx,dy);
     old.x=ev.clientX;old.y=ev.clientY;
   });
   for(const n of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(n,ev=>{pointers.delete(ev.pointerId);if(!pointers.size){mode=null;canvas.classList.remove('panning');}});
   canvas.addEventListener('auxclick',ev=>ev.preventDefault());
   canvas.addEventListener('mousedown',ev=>{if(ev.button===1)ev.preventDefault();});
   canvas.addEventListener('contextmenu',ev=>ev.preventDefault());
-  canvas.addEventListener('wheel',ev=>{ev.preventDefault();
+  canvas.addEventListener('wheel',ev=>{ev.preventDefault();if(walk.on){const d=dirOf(),st=clamp(-ev.deltaY*.01,-2,2);const nx=walk.x+d.x*st,nz=walk.z+d.z*st;if(!blocked(walk.x,walk.z,nx,nz)){walk.x=nx;walk.z=nz;}return;}
     const delta=ev.deltaMode===1?ev.deltaY*33:ev.deltaY;
     zoom(Math.exp(clamp(delta,-160,160)*.0016),ev.clientX,ev.clientY);},{passive:false});
   canvas.addEventListener('dblclick',ev=>{const p=groundPoint(ev.clientX,ev.clientY);if(p){dest.target.copy(p);dest.dist=Math.max(MIN_DIST,dest.dist*.5);}});
-  canvas.addEventListener('keydown',ev=>{
+  canvas.addEventListener('keydown',ev=>{if(walk.on)return;
     const a={ArrowLeft:()=>rotate(16,0),ArrowRight:()=>rotate(-16,0),ArrowUp:()=>rotate(0,14),ArrowDown:()=>rotate(0,-14),
       '+':()=>zoom(.8),'=':()=>zoom(.8),'-':()=>zoom(1.25),w:()=>pan(0,40),s:()=>pan(0,-40),a:()=>pan(40,0),d:()=>pan(-40,0),Home:()=>selectView('overview')}[ev.key];
     if(a){ev.preventDefault();a();}
   });
 
-  viewButtons.forEach(b=>b.addEventListener('click',()=>selectView(b.dataset.view)));
+  viewButtons.forEach(b=>b.addEventListener('click',()=>{if(walk.on)setWalk(false);selectView(b.dataset.view);}));
   document.querySelector('.wordmark').addEventListener('click',ev=>{ev.preventDefault();selectView('overview');});
   document.getElementById('zoom-in').addEventListener('click',()=>zoom(.72));
   document.getElementById('zoom-out').addEventListener('click',()=>zoom(1.38));

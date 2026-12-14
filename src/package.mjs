@@ -19,7 +19,7 @@ for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(jpg|webp|p
   const name=m[1],dir=fs.existsSync(path.join(root,'assets/site',name))?'assets/site/':'assets/pbr/';
   images[name]=file(dir+name,mime[m[2]]);
 }
-const script='import * as T from "three"; import {EffectComposer,RenderPass,GTAOPass,OutputPass,ShaderPass} from "three-fx";\n'+
+const script='import * as T from "three"; import {EffectComposer,RenderPass,GTAOPass,OutputPass,ShaderPass,GLTFLoader,MeshoptDecoder} from "three-fx";\n'+
   `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\n`+
   ['data.js','scene.js','app.js'].map(read).join('\n');
 const css=read('style.css').replace(/url\('([^']+)'\)/g,(_,name)=>`url('${file(name,'font/ttf')}')`);

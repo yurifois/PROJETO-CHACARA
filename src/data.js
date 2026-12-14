@@ -24,7 +24,7 @@ const HOUSES=[
   // Casa 2 (girada na foto): casa comprida de madeira; a parte lateral, dentro do muro, é garagem aberta
   {id:'c2-a',c:[-28.8,15.75],w:7.1,d:19.2,rot:-19.3,h:2.9,wall:'woodwall',endMat:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.48,
     porches:[{side:'-x',a0:-.5,a1:9.6,depth:2.4}],
-    patches:[{from:-9.6,to:-4.8,mat:'tarp'}]}, // lona azul só na ponta norte (foto 0587)
+    patches:[{from:-9.6,to:-4.8,mat:'tarp'},{from:6.0,to:9.6,mat:'tarp'}]}, // lona azul nas duas pontas (ortofoto; fotos 0587 e 0601)
   {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'none',roof:'gable',axis:'x',roofMat:'tile',pitch:.48,open:true}, // garagem aberta: só telhado e esteios
   // Setor 5 — casa do caseiro e três depósitos
   {id:'s5-long',r:[45.3,39.8,73.7,52],h:3.0,wall:'olive',base:{mat:'plinth',h:1.0},winStyle:'wood',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
@@ -74,8 +74,9 @@ const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-68.3,-39.4],[-69.1,-32.8],[-38.75,-52
   [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.5,-28.8],[-58.6,-26.4],[-49.2,-25.5],
   [-46.2,-29.2],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-72,-36.3],[-71,-26.7],[-27.5,-4.1]];
 
-const CARS=[{c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-4.4,-16.5],rot:0,color:0x2b2f36},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[60,45.8],rot:0,color:0x7b8590}];
-const PEOPLE=[[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-106.5,-5.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
+const CARS=[{c:[-34.6,29.2],rot:-110,color:0x8f979c}, // carro na frente da casa 2, junto à empena branca (foto 0601)
+  {c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-4.4,-16.5],rot:0,color:0x2b2f36},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[60,45.8],rot:0,color:0x7b8590}];
+const PEOPLE=[[-29.2,27.6],[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-106.5,-5.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
 
 const LABELS=[
   {n:'1',t:'Casa 1',p:[-53,-57],h:6.5},
@@ -106,7 +107,7 @@ const VIEWS={
   casa1:{target:[-52,2,-55],az:.55,tilt:1.02,dist:62},
   horta:{target:[-11,2,-70],az:-.35,tilt:1.05,dist:44},
   casas34:{target:[8,1,-22],az:.25,tilt:1.0,dist:58},
-  casa2:{target:[-19,2,24],az:-.35,tilt:1.08,dist:56},
+  casa2:{target:[-27,2,21],az:-.45,tilt:1.1,dist:50}, // de frente: empena branca, carro e muro (foto 0601)
   garagem:{target:[-5,1.5,-16.5],az:-1.15,tilt:1.22,dist:26},
   setores:{target:[74,0,36],az:-.3,tilt:.95,dist:76},
   canil:{target:[66.5,0,26],az:2.6,tilt:.55,dist:36},

@@ -302,5 +302,85 @@
   "source": "https://polyhaven.com/a/asbestos_sheet",
   "license": "CC0",
   "page": "https://polyhaven.com/a/asbestos_sheet"
+ },
+ {
+  "asset": "clay_roof_tiles_02",
+  "map": "Diffuse",
+  "file": "clay_roof_tiles_02-Diffuse.webp",
+  "source": "https://polyhaven.com/a/clay_roof_tiles_02",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/clay_roof_tiles_02"
+ },
+ {
+  "asset": "clay_roof_tiles_02",
+  "map": "nor_gl",
+  "file": "clay_roof_tiles_02-nor_gl.webp",
+  "source": "https://polyhaven.com/a/clay_roof_tiles_02",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/clay_roof_tiles_02"
+ },
+ {
+  "asset": "clay_plaster",
+  "map": "Diffuse",
+  "file": "clay_plaster-Diffuse.webp",
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/clay_plaster"
+ },
+ {
+  "asset": "clay_plaster",
+  "map": "nor_gl",
+  "file": "clay_plaster-nor_gl.webp",
+  "source": "https://polyhaven.com/a/clay_plaster",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/clay_plaster"
+ },
+ {
+  "asset": "concrete_tiles",
+  "map": "Diffuse",
+  "file": "concrete_tiles-Diffuse.webp",
+  "source": "https://polyhaven.com/a/concrete_tiles",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/concrete_tiles"
+ },
+ {
+  "asset": "concrete_tiles",
+  "map": "nor_gl",
+  "file": "concrete_tiles-nor_gl.webp",
+  "source": "https://polyhaven.com/a/concrete_tiles",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/concrete_tiles"
+ },
+ {
+  "asset": "square_tiles",
+  "map": "Diffuse",
+  "file": "square_tiles-Diffuse.webp",
+  "source": "https://polyhaven.com/a/square_tiles",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/square_tiles"
+ },
+ {
+  "asset": "square_tiles",
+  "map": "nor_gl",
+  "file": "square_tiles-nor_gl.webp",
+  "source": "https://polyhaven.com/a/square_tiles",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/square_tiles"
+ },
+ {
+  "asset": "gravel_concrete",
+  "map": "Diffuse",
+  "file": "gravel_concrete-Diffuse.webp",
+  "source": "https://polyhaven.com/a/gravel_concrete",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/gravel_concrete"
+ },
+ {
+  "asset": "gravel_concrete",
+  "map": "nor_gl",
+  "file": "gravel_concrete-nor_gl.webp",
+  "source": "https://polyhaven.com/a/gravel_concrete",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/gravel_concrete"
  }
 ]
