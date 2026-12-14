@@ -11,14 +11,15 @@ const lib='assets/vendor/';
 const importMap={imports:{
   'three-core':file(lib+'three.core.min.js','text/javascript'),
   three:encode(read(lib+'three.module.min.js').replaceAll('./three.core.min.js','three-core'),'text/javascript'),
-  'three-hdr':encode(read(lib+'HDRLoader.js').replace('./three.module.min.js','three'),'text/javascript'),
+  'three-fx':file(lib+'postfx.js','text/javascript'),
 }};
 const images={};
-for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(?:jpg|hdr))'/g)){
+const mime={jpg:'image/jpeg',webp:'image/webp',png:'image/png',hdr:'application/octet-stream'};
+for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(jpg|webp|png|hdr))'/g)){
   const name=m[1],dir=fs.existsSync(path.join(root,'assets/site',name))?'assets/site/':'assets/pbr/';
-  images[name]=file(dir+name,name.endsWith('.hdr')?'application/octet-stream':'image/jpeg');
+  images[name]=file(dir+name,mime[m[2]]);
 }
-const script='import * as T from "three"; import {HDRLoader} from "three-hdr";\n'+
+const script='import * as T from "three"; import {EffectComposer,RenderPass,GTAOPass,OutputPass,ShaderPass} from "three-fx";\n'+
   `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\n`+
   ['data.js','scene.js','app.js'].map(read).join('\n');
 const css=read('style.css').replace(/url\('([^']+)'\)/g,(_,name)=>`url('${file(name,'font/ttf')}')`);

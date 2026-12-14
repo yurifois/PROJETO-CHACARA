@@ -12,7 +12,11 @@ const HOUSES=[
   {id:'c1-west',r:[-65.6,-62.8,-60,-53.4],h:2.9,wall:'woodwall',roof:'hip',roofMat:'tile',pitch:.45},
   {id:'c1-laundry',r:[-42.3,-60.3,-35.8,-55.8],h:2.6,wall:'brick',roof:'hip',roofMat:'tile',pitch:.5},
   // Casas 3 e 4, lavanderia entre elas, churrasqueira à esquerda da casa 3
-  {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3},
+  {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3,
+    // garagem dentro da casa, na fachada oeste junto à empena sul (fotos DJI_0591 e DJI_0602);
+    // paredes em coordenadas locais (x de -8,25 a 8,25; z de -7,7 a 7,7)
+    walls:[[-6.5,-7.25,7.8,.7],[-1.2,.7,7.8,5.4],[-7.8,5.4,7.8,7.25]],
+    garage:[-7.8,.7,-1.2,5.4]},
   {id:'c34-laundry',r:[10,-29.6,17.5,-23.1],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.45},
   {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3},
   // Casa 2 (girada na foto)
@@ -44,7 +48,7 @@ const POOL={deck:[[-62,-45.5],[-48.1,-45.5],[-48.1,-45.8],[-44.7,-45.8],[-44.7,-
 const GREENHOUSE={r:[-24,-75.4,2.5,-66.1],h:3.2};
 const PERGOLA={r:[-68.3,-72,-60.8,-66.4],h:2.6};
 const WATER_TOWER={c:[-44,-82.5],radius:1.35,h:6.2};
-const WINDMILL={c:[25.5,-44],h:11};
+const WINDMILL={c:[-11.6,38.6],h:11}; // abaixo da casa 2, à direita, entre as duas árvores (marca no chão)
 const BBQ={r:[-14.75,-36,-8.94,-31.3],shade:[-14.75,-31.3,-8.94,-27.2],chimney:[-9.4,-31.6]};
 const GARDEN_WALL=[[-21,11.9],[-8.75,17.1],[-13.75,31.4],[-30,25.9],[-27.3,24.9]];
 const FLOWERBED=[-66.25,-48.75,-47.7,-46.6];
@@ -52,14 +56,19 @@ const KENNEL={r:[62.7,20.9,70.6,30.1],cells:3};
 const FENCE_S6=[[55.5,15],[77,15],[77,39.4],[55.5,39.4],[55.5,15]];
 const FENCE_S7=[[79,16],[106,16],[106,43],[79,43],[79,16]];
 const GATE1={c:[-109.6,-6],width:5.2,axis:'z'};
+// Cerca viva de 3 m em todo o perímetro, escondendo a cerca de arame farpado; encosta nas laterais dos dois portões.
+const HEDGE={h:3,w:1.9,paths:[
+  [[-109.6,-3.25],[-112,0],[-112,99.6],[-83.4,100.4]],
+  [[-76.6,100.4],[124,99.6],[124,-97],[-112,-97],[-112,-12],[-109.6,-8.75]],
+]};
 const GATE2={c:[-80,100.4],width:6,height:4,axis:'x'};
-const PAVED=[[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[-113,-8.8,-104,-3.2],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
+const PAVED=[[-11,-19.2,-7.25,-13.6],[-7.25,-18.8,-1.2,-14.2],[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[-113,-8.8,-104,-3.2],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
 
 const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-68.3,-39.4],[-69.1,-32.8],[-38.75,-52.5],[-39.1,-47.5],
   [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.5,-28.8],[-58.6,-26.4],[-49.2,-25.5],
   [-46.2,-29.2],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-72,-36.3],[-71,-26.7],[-27.5,-4.1]];
 
-const CARS=[{c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[60,45.8],rot:0,color:0x7b8590}];
+const CARS=[{c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-4.4,-16.5],rot:0,color:0x2b2f36},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[60,45.8],rot:0,color:0x7b8590}];
 const PEOPLE=[[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-106.5,-5.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
 
 const LABELS=[
@@ -78,7 +87,8 @@ const LABELS=[
   {n:'6',t:'Canil e ferramentas',p:[66.6,25.5],h:3.8},
   {n:'7',t:'Galinheiro',p:[92,30],h:3.2},
   {t:'Casinholas',p:[50.5,65.5],h:3.6},
-  {t:'Cata-vento',p:[25.5,-44],h:12.4},
+  {t:'Cata-vento',p:[-11.6,38.6],h:12.4},
+  {t:'Garagem',p:[-6,-16.5],h:3.6},
   {n:'P1',t:'Portão 1',p:[-109.6,-6],h:4.6},
   {n:'P2',t:'Portão 2',p:[-80,100.4],h:5.2},
   {cota:1,p:[-75,-98],h:1},{cota:1,p:[-53,-48],h:1},{cota:1,p:[-104,-6],h:1},{cota:1,p:[-24,32],h:1},{cota:1,p:[-80,95],h:1},
@@ -90,11 +100,13 @@ const VIEWS={
   casa1:{target:[-52,2,-55],az:.55,tilt:1.02,dist:62},
   horta:{target:[-11,2,-70],az:-.35,tilt:1.05,dist:44},
   casas34:{target:[8,1,-22],az:.25,tilt:1.0,dist:58},
-  casa2:{target:[-21,1,18],az:-.5,tilt:1.0,dist:50},
+  casa2:{target:[-19,2,24],az:-.35,tilt:1.08,dist:56},
+  garagem:{target:[-5,1.5,-16.5],az:-1.15,tilt:1.22,dist:26},
   setores:{target:[74,0,36],az:-.3,tilt:.95,dist:76},
   canil:{target:[66.5,0,26],az:2.6,tilt:.55,dist:36},
   galinheiro:{target:[92,0,29],az:-.45,tilt:.98,dist:44},
   portao1:{target:[-106,1.8,-6],az:-1.45,tilt:1.32,dist:24},
   portao2:{target:[-80,1,97],az:.12,tilt:1.28,dist:30},
+  cerca:{target:[-104,2,-30],az:-1.2,tilt:1.25,dist:42},
   desnivel:{target:[-60,1,0],az:-1.05,tilt:1.22,dist:240},
 };

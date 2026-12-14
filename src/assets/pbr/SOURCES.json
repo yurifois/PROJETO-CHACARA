@@ -229,5 +229,46 @@
     "sha256": "4f3c7dab1bc6425324bec0b4c6590e3e9cdf5d5d667b76fefc6957a7e538866c",
     "license": "CC0",
     "page": "https://polyhaven.com/a/fern_02"
+  },
+  {
+    "asset": "leafy_grass",
+    "file": "leafy_grass-Diffuse.webp",
+    "license": "CC0",
+    "page": "https://polyhaven.com/a/leafy_grass",
+    "note": "reduzido para 512 px (WebP)"
+  },
+  {
+    "asset": "leafy_grass",
+    "file": "leafy_grass-nor_gl.webp",
+    "license": "CC0",
+    "page": "https://polyhaven.com/a/leafy_grass",
+    "note": "reduzido para 512 px (WebP)"
+  },
+  {
+    "asset": "clay_roof_tiles",
+    "file": "clay_roof_tiles-Diffuse.webp",
+    "license": "CC0",
+    "page": "https://polyhaven.com/a/clay_roof_tiles",
+    "note": "reduzido para 512 px (WebP)"
+  },
+  {
+    "asset": "clay_roof_tiles",
+    "file": "clay_roof_tiles-nor_gl.webp",
+    "license": "CC0",
+    "page": "https://polyhaven.com/a/clay_roof_tiles",
+    "note": "reduzido para 512 px (WebP)"
+  },
+  {
+    "asset": "kloofendal_48d_partly_cloudy_puresky",
+    "file": "../site/ceu.jpg",
+    "license": "CC0",
+    "page": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "note": "HDR convertido em JPG para o céu"
+  },
+  {
+    "asset": "folhas/palma/capim",
+    "file": "../site/folhas.webp",
+    "license": "próprio",
+    "note": "gerado por tools/gerar_texturas.py"
   }
 ]
