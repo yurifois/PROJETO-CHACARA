@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#17241f">
+  <meta name="description" content="Maquete 3D humanizada da Chácara Fênix, construída sobre a ortofoto do drone e georreferenciada no satélite.">
   <title>Chácara Fênix — Maquete 3D</title>
+  <link rel="icon" href="favicon.ico">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,34 +14,48 @@
     <a class="wordmark" href="#visao" aria-label="Chácara Fênix, voltar à visão geral">
       <span class="emblem" aria-hidden="true">✦</span><span>Chácara Fênix</span>
     </a>
-    <button type="button" id="fullscreen" class="outline" title="Tela cheia"><span aria-hidden="true">⛶</span> Tela cheia</button>
+    <div class="head-actions">
+      <a class="outline" href="chacara-fenix.kmz" download title="Abrir a ortofoto e os setores no Google Earth"><span aria-hidden="true">⌖</span> Google Earth (KMZ)</a>
+      <button type="button" id="fullscreen" class="outline" title="Tela cheia"><span aria-hidden="true">⛶</span> Tela cheia</button>
+    </div>
   </header>
   <main>
     <section class="viewer" aria-label="Maquete interativa 3D">
       <div id="stage" class="stage"></div>
+      <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="loading" class="loading" role="status">Carregando a maquete…</div>
       <button id="fullscreen-exit" class="fullscreen-exit" type="button" title="Sair da tela cheia" aria-label="Sair da tela cheia">×</button>
       <div class="tools" aria-label="Controles da câmera">
         <button id="zoom-in" type="button" title="Aproximar" aria-label="Aproximar">+</button>
         <button id="zoom-out" type="button" title="Afastar" aria-label="Afastar">−</button>
-        <button id="reset" type="button" title="Restaurar vista" aria-label="Restaurar vista">↺</button>
+        <button id="reset" type="button" title="Visão geral" aria-label="Visão geral">↺</button>
       </div>
-      <div class="light-switch" aria-label="Luz da cena">
-        <button type="button" data-light="day" aria-pressed="false">Dia</button>
-        <button type="button" data-light="gold" aria-pressed="true">Fim de tarde</button>
+      <div class="compass" title="Norte geográfico" aria-hidden="true"><div id="compass-needle" class="needle"><span>N</span></div></div>
+      <div class="switches" aria-label="Opções da cena">
+        <button type="button" id="toggle-sat" aria-pressed="true">Satélite no entorno</button>
+        <button type="button" id="toggle-labels" aria-pressed="true">Rótulos</button>
+        <span class="sep"></span>
+        <button type="button" data-light="day" aria-pressed="true">Dia</button>
+        <button type="button" data-light="gold" aria-pressed="false">Fim de tarde</button>
       </div>
+      <p class="hint">Arraste para girar · role para aproximar · segure a roda (ou botão direito) para mover</p>
+      <p id="attribution" class="attribution">Entorno: Esri World Imagery · Lote: ortofoto do drone (dez/2026)</p>
     </section>
     <nav id="areas" class="areas" aria-label="Vistas da chácara">
       <button type="button" data-view="overview" aria-pressed="true">Visão geral</button>
-      <button type="button" data-view="pool" aria-pressed="false">Piscina e varanda</button>
-      <button type="button" data-view="porch" aria-pressed="false">Varanda de perto</button>
-      <button type="button" data-view="houses" aria-pressed="false">Casas</button>
-      <button type="button" data-view="hydro" aria-pressed="false">Galpão da horta</button>
-      <button type="button" data-view="relief" aria-pressed="false">Campo baixo</button>
-      <button type="button" data-view="service" aria-pressed="false">Núcleo de serviço</button>
-      <button type="button" data-view="entry" aria-pressed="false">Entrada</button>
+      <button type="button" data-view="top" aria-pressed="false">Vista superior</button>
+      <button type="button" data-view="casa1" aria-pressed="false">1 · Casa 1 e piscina</button>
+      <button type="button" data-view="horta" aria-pressed="false">Horta hidropônica</button>
+      <button type="button" data-view="casas34" aria-pressed="false">3 e 4 · Casas e lavanderia</button>
+      <button type="button" data-view="casa2" aria-pressed="false">2 · Casa 2</button>
+      <button type="button" data-view="setores" aria-pressed="false">5 · Caseiro e depósitos</button>
+      <button type="button" data-view="canil" aria-pressed="false">6 · Canil</button>
+      <button type="button" data-view="galinheiro" aria-pressed="false">7 · Galinheiro</button>
+      <button type="button" data-view="portao1" aria-pressed="false">Portão 1</button>
+      <button type="button" data-view="portao2" aria-pressed="false">Portão 2</button>
+      <button type="button" data-view="desnivel" aria-pressed="false">Desnível 5,1 m</button>
     </nav>
-    <footer>Estudo conceitual baseado na implantação aérea. Arquitetura e paisagismo são interpretações para esta maquete.</footer>
+    <footer>Terreno, caminhos, gramado e copas reproduzidos da ortofoto do drone a 272 m, georreferenciada no satélite (15°44′17″S 47°42′33″W). Lote ≈ 248 × 204 m. Construções medidas pela vista superior; alturas, acabamentos e o portão 2 (6 × 4 m) são estimados até a chegada das plantas.</footer>
   </main>
   <script type="module" src="app.js"></script>
 </body>

@@ -1,18 +1,33 @@
-# Chácara Fênix
+# Chácara Fênix — maquete 3D
 
-Maquete 3D navegável da Chácara Fênix. A apresentação inclui vistas da piscina, da varanda, das casas, dos campos, do galpão da horta, do núcleo de serviço e da entrada.
+Maquete 3D humanizada e navegável da Chácara Fênix, construída sobre a ortofoto do drone e georreferenciada no satélite.
 
-## Abrir no computador
+## Como foi feita
 
-Execute `npm run build` com Node.js instalado. Abra `dist/index.html` em um navegador com WebGL 2. A página gerada funciona também sem internet.
+- **Terreno:** a ortofoto nadir do drone (DJI_0565, 272 m, ≈ 0,17 m/px) cobre o lote inteiro e é aplicada sobre o relevo, com desnível de 5,1 m da parte superior (casa 1) até a inferior (portão 2). Caminhos, gramado, terra e piscina vêm da própria foto.
+- **Georreferência:** a ortofoto foi alinhada ao mosaico Esri World Imagery por correspondência de pontos (SIFT + RANSAC). O topo da foto aponta para o azimute 150°. O entorno de 1,8 km usa esse satélite, e pode ser desligado no botão *Satélite no entorno*.
+- **Árvores:** cerca de 2.800 copas foram detectadas na ortofoto (posição, raio e cor reais), incluindo a cerca viva do perímetro e os ipês amarelos.
+- **Construções:** casas 1 a 4, lavanderias, churrasqueira, pergolado, horta hidropônica, caixa-d’água, setor 5 (caseiro e depósitos), canil com 6 baias (setor 6), galinheiro (setor 7), casinholas, portões 1 e 2. Medidas pela vista superior; alturas e acabamentos estimados pelas fotos aproximadas.
+- **Google Earth:** `public/chacara-fenix.kmz` abre a ortofoto, o contorno do lote e os setores no Google Earth.
 
-## Arquivos do projeto
+## Comandos
 
-- `src/` contém a cena, o relevo, os controles, o material da água e as texturas.
-- `public/planta.png` contém a planta de implantação aproximada.
-- `public/piscina-e-varanda.png` contém uma vista renderizada na maquete.
-- `src/assets/pbr/SOURCES.json` registra a origem e as licenças das texturas e dos modelos.
+```bash
+npm run build                    # gera dist/index.html (arquivo único, funciona sem internet)
+python tools/gerar_dados.py      # regenera ortofoto, satélite e árvores (precisa das fotos originais)
+python tools/gerar_kmz.py        # regenera o KMZ para o Google Earth
+```
 
-## Publicação
+## Controles
 
-A Vercel executa `npm run build` e publica a pasta `dist`. As dimensões e os acabamentos da maquete são aproximações de estudo.
+Arrastar gira · roda aproxima no ponto do cursor · segurar a roda (ou botão direito, ou Shift) arrasta a maquete · duplo clique aproxima · toque: um dedo gira, dois dedos aproximam e movem.
+
+## Arquivos
+
+- `src/data.js` — medidas das construções, vistas e rótulos.
+- `src/scene.js` — terreno, construções, árvores, luz e animais.
+- `src/app.js` — câmera e controles.
+- `src/site-data.json` — georreferência e copas detectadas.
+- `src/assets/site/` — ortofoto e satélite do entorno.
+
+A Vercel executa `npm run build` e publica a pasta `dist`.

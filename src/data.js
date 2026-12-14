@@ -1,0 +1,100 @@
+// Chácara Fênix — dados medidos na ortofoto do drone (DJI_0565, 272 m, 0,167 m/px).
+// Sistema da cena: x = direita da foto superior, z = para baixo na foto superior, metros.
+// "Acima/abaixo/esquerda/direita" seguem a foto superior, como no registro do projeto.
+const LOT={x0:-121,x1:127,z0:-103,z1:101};
+const SLOPE={top:5.1,bottom:0}; // desnível informado: 5,1 m da parte superior até a inferior
+
+// Retângulos: [x0,z0,x1,z1]. Telhados: hip (quatro águas), gable (duas águas), shed (uma água).
+const HOUSES=[
+  // Casa 1 — casa principal, lavanderia, pergolado e piscina
+  {id:'c1-main',r:[-60,-61.6,-47.2,-50.3],h:3.1,wall:'woodwall',roof:'hip',roofMat:'fadedtile',pitch:.42},
+  {id:'c1-north',r:[-59.8,-67.2,-52.6,-61.4],h:3.0,wall:'woodwall',roof:'hip',roofMat:'fadedtile',pitch:.42},
+  {id:'c1-west',r:[-65.6,-62.8,-60,-53.4],h:2.9,wall:'woodwall',roof:'hip',roofMat:'tile',pitch:.45},
+  {id:'c1-laundry',r:[-42.3,-60.3,-35.8,-55.8],h:2.6,wall:'brick',roof:'hip',roofMat:'tile',pitch:.5},
+  // Casas 3 e 4, lavanderia entre elas, churrasqueira à esquerda da casa 3
+  {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3},
+  {id:'c34-laundry',r:[10,-29.6,17.5,-23.1],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.45},
+  {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3},
+  // Casa 2 (girada na foto)
+  {id:'c2-a',c:[-28.8,15.75],w:7.1,d:19.2,rot:-19.3,h:2.9,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.48,
+    patches:[{from:-9.6,to:-4.8,mat:'tarp'},{from:5.2,to:9.6,mat:'tarp'}]},
+  {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'white',roof:'gable',axis:'x',roofMat:'tile',pitch:.48},
+  // Setor 5 — casa do caseiro e três depósitos
+  {id:'s5-long',r:[45.3,39.8,73.7,52],h:3.0,wall:'olive',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
+    patches:[{from:-5.5,to:3.5,mat:'tarp',side:1,c0:.6,c1:2.2}],doors:4},
+  {id:'s5-gray',r:[66.3,30.6,75,38.6],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'fibro',pitch:.3},
+  {id:'s5-white',r:[48.3,19.4,51,22.7],h:2.5,wall:'white',roof:'shed',roofMat:'fibro',pitch:.12},
+  // Setor 6 — quarto de ferramentas
+  {id:'s6-tools',r:[57.8,21.2,61,24.5],h:2.4,wall:'white',roof:'shed',roofMat:'fibro',pitch:.15},
+  // Casinholas (uma é o microdepósito de recicláveis)
+  {id:'casinhola-1',r:[47.4,60.8,52,64.8],h:2.3,wall:'none',roof:'shed',roofMat:'wood',pitch:.12,open:true},
+  {id:'casinhola-2',r:[47.8,66,54.4,70],h:2.3,wall:'plank',roof:'gable',axis:'x',roofMat:'bluemetal',pitch:.35},
+  // Galinheiro — abrigo
+  {id:'s7-coop',r:[99.6,21.2,103,24.6],h:2.2,wall:'plank',roof:'shed',roofMat:'fibro',pitch:.15},
+];
+
+const CARPORTS=[
+  {r:[-52.6,-68.3,-44.7,-61.4],h:2.8,mat:'metallight'}, // garagem coberta da casa 1
+  {c:[-16.1,18.4],w:4.0,d:6.8,rot:-19.3,h:2.5,mat:'shade'}, // sombrite ao lado da casa 2
+];
+
+const POOL={deck:[[-62,-45.5],[-48.1,-45.5],[-48.1,-45.8],[-44.7,-45.8],[-44.7,-41.25],[-48.1,-41.25],[-48.1,-36.1],[-62,-36.1]],
+  water:[-58.9,-42.5,-51.4,-38.9]};
+
+const GREENHOUSE={r:[-24,-75.4,2.5,-66.1],h:3.2};
+const PERGOLA={r:[-68.3,-72,-60.8,-66.4],h:2.6};
+const WATER_TOWER={c:[-44,-82.5],radius:1.35,h:6.2};
+const WINDMILL={c:[25.5,-44],h:11};
+const BBQ={r:[-14.75,-36,-8.94,-31.3],shade:[-14.75,-31.3,-8.94,-27.2],chimney:[-9.4,-31.6]};
+const GARDEN_WALL=[[-21,11.9],[-8.75,17.1],[-13.75,31.4],[-30,25.9],[-27.3,24.9]];
+const FLOWERBED=[-66.25,-48.75,-47.7,-46.6];
+const KENNEL={r:[62.7,20.9,70.6,30.1],cells:3};
+const FENCE_S6=[[55.5,15],[77,15],[77,39.4],[55.5,39.4],[55.5,15]];
+const FENCE_S7=[[79,16],[106,16],[106,43],[79,43],[79,16]];
+const GATE1={c:[-109.6,-6],width:5.2,axis:'z'};
+const GATE2={c:[-80,100.4],width:6,height:4,axis:'x'};
+const PAVED=[[-59.7,-70.5,-35,-65],[-44.5,-65,-35,-55.4],[-60.8,-72,-59.7,-66.4],[-113,-8.8,-104,-3.2],[48.6,17.2,58,20.5],[44.6,52,74,53.4]];
+
+const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-68.3,-39.4],[-69.1,-32.8],[-38.75,-52.5],[-39.1,-47.5],
+  [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.5,-28.8],[-58.6,-26.4],[-49.2,-25.5],
+  [-46.2,-29.2],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-72,-36.3],[-71,-26.7],[-27.5,-4.1]];
+
+const CARS=[{c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[60,45.8],rot:0,color:0x7b8590}];
+const PEOPLE=[[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-106.5,-5.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
+
+const LABELS=[
+  {n:'1',t:'Casa 1',p:[-53,-57],h:6.5},
+  {t:'Piscina',p:[-55,-40.6],h:1.5},
+  {t:'Lavanderia',p:[-39,-58],h:4.6},
+  {t:'Pergolado',p:[-64.5,-69.2],h:3.4},
+  {t:'Horta hidropônica',p:[-10.7,-70.7],h:4.4},
+  {t:'Caixa-d’água',p:[-44,-82.5],h:7.6},
+  {n:'2',t:'Casa 2',p:[-25,14],h:6},
+  {n:'3',t:'Casa 3',p:[1,-19.5],h:5.4},
+  {t:'Churrasqueira',p:[-11.8,-31.6],h:4},
+  {t:'Lavanderia',p:[13.7,-26.3],h:5.2},
+  {n:'4',t:'Casa 4',p:[22,-18.7],h:5},
+  {n:'5',t:'Caseiro e depósitos',p:[59.5,46],h:5.6},
+  {n:'6',t:'Canil e ferramentas',p:[66.6,25.5],h:3.8},
+  {n:'7',t:'Galinheiro',p:[92,30],h:3.2},
+  {t:'Casinholas',p:[50.5,65.5],h:3.6},
+  {t:'Cata-vento',p:[25.5,-44],h:12.4},
+  {n:'P1',t:'Portão 1',p:[-109.6,-6],h:4.6},
+  {n:'P2',t:'Portão 2',p:[-80,100.4],h:5.2},
+  {cota:1,p:[-75,-98],h:1},{cota:1,p:[-53,-48],h:1},{cota:1,p:[-104,-6],h:1},{cota:1,p:[-24,32],h:1},{cota:1,p:[-80,95],h:1},
+];
+
+const VIEWS={
+  overview:{target:[3,0,-2],az:0,tilt:.82,dist:300},
+  top:{target:[3,0,-1],az:0,tilt:.02,dist:330},
+  casa1:{target:[-52,2,-55],az:.55,tilt:1.02,dist:62},
+  horta:{target:[-11,2,-70],az:-.35,tilt:1.05,dist:44},
+  casas34:{target:[8,1,-22],az:.25,tilt:1.0,dist:58},
+  casa2:{target:[-21,1,18],az:-.5,tilt:1.0,dist:50},
+  setores:{target:[74,0,36],az:-.3,tilt:.95,dist:76},
+  canil:{target:[66.5,0,26],az:2.6,tilt:.55,dist:36},
+  galinheiro:{target:[92,0,29],az:-.45,tilt:.98,dist:44},
+  portao1:{target:[-106,1.8,-6],az:-1.45,tilt:1.32,dist:24},
+  portao2:{target:[-80,1,97],az:.12,tilt:1.28,dist:30},
+  desnivel:{target:[-60,1,0],az:-1.05,tilt:1.22,dist:240},
+};
