@@ -89,7 +89,7 @@ function runViewer(){
   }
   function setWalk(on){
     walk.on=on;walkBtn.setAttribute('aria-pressed',String(on));walkBox.hidden=!on;stage.classList.toggle('walking',on);
-    labelLayer.style.visibility=on?'hidden':'';pinLayer.style.visibility=on?'hidden':'';
+    labelLayer.style.display=on?'none':'';pinLayer.style.display=on?'none':'';
     if(on){const t=orbit.target;walk.x=camera.position.x;walk.z=camera.position.z;
       // começa no chão, alguns metros antes do ponto que estava no centro da tela
       const dx=walk.x-t.x,dz=walk.z-t.z,d=Math.hypot(dx,dz)||1;walk.x=t.x+dx/d*Math.min(d,14);walk.z=t.z+dz/d*Math.min(d,14);
@@ -98,10 +98,10 @@ function runViewer(){
       orbit.target.copy(dest.target);orbit.dist=dest.dist;orbit.tilt=dest.tilt;orbit.az=dest.az;}
   }
   const dirOf=()=>({x:Math.sin(walk.yaw),z:Math.cos(walk.yaw)});
-  walkBtn.addEventListener('click',()=>setWalk(!walk.on));
+  walkBtn.addEventListener('click',()=>{if(tour.on){setTour(false);return;}setWalk(!walk.on);});
   document.addEventListener('keydown',e=>{if(!walk.on||e.target.closest?.('input,textarea'))return;
     const k=e.key.toLowerCase();if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright','shift'].includes(k)){walk.keys.add(k);e.preventDefault();}
-    if(k==='escape')setWalk(false);});
+    if(k==='escape'){if(tour.on)setTour(false);else setWalk(false);}});
   document.addEventListener('keyup',e=>walk.keys.delete(e.key.toLowerCase()));
   walkBox.querySelectorAll('[data-move]').forEach(b=>{
     const start=e=>{e.preventDefault();walk.hold=b.dataset.move;},stop=()=>{walk.hold=null;};
@@ -120,9 +120,97 @@ function runViewer(){
     camera.position.set(walk.x,eye,walk.z);
     camera.lookAt(walk.x+Math.sin(walk.yaw)*Math.cos(walk.pitch),eye+Math.sin(walk.pitch),walk.z+Math.cos(walk.yaw)*Math.cos(walk.pitch));
   }
+  // ---------- tour virtual: caminhada guiada pelo terreno todo (TOUR em data.js), com paradas comentadas ----------
+  const tour={on:false,idx:0,target:0,playing:false,curve:null,len:0,s:0,dwell:0,speed:1,lastDrag:0,arrived:false};
+  const tourBox=document.getElementById('tour'),tourBtn=document.getElementById('open-tour'),fade=document.getElementById('tour-fade');
+  const tq=sel=>tourBox.querySelector(sel);
+  const tourList=tq('.tour-list');
+  TOUR.forEach((st,i)=>{const b=document.createElement('button');b.type='button';b.textContent=(i+1)+'. '+st.t;
+    b.addEventListener('click',()=>{jumpTo(i);tourList.hidden=true;});tourList.appendChild(b);});
+  const yawTo=(x,z,[lx,lz])=>Math.atan2(lx-x,lz-z);
+  function angDiff(a,b){let d=(b-a)%(Math.PI*2);if(d>Math.PI)d-=Math.PI*2;if(d<-Math.PI)d+=Math.PI*2;return d;}
+  function showStop(){
+    const st=TOUR[tour.target],moving=tour.curve&&!tour.arrived;
+    tq('.tour-n').textContent=(tour.target+1)+' / '+TOUR.length;
+    tq('.tour-t').textContent=(moving?'A caminho: ':'')+st.t;
+    tq('.tour-txt').textContent=st.txt;
+    tq('[data-t="play"]').textContent=tour.playing?'❚❚ Pausar':'▶ '+(tour.arrived&&tour.idx===TOUR.length-1?'Recomeçar':'Continuar');
+    tq('[data-t="play"]').setAttribute('aria-pressed',String(tour.playing));
+    [...tourList.children].forEach((b,i)=>b.setAttribute('aria-current',String(i===tour.target)));
+  }
+  function legTo(i,fromStart){
+    const st=TOUR[i],pts=[[walk.x,walk.z]];
+    let via=st.via||[];
+    if(!fromStart){ // retomando de um ponto qualquer: segue só o resto do caminho
+      let best=-1,bd=1e9;via.forEach(([x,z],k)=>{const d=Math.hypot(x-walk.x,z-walk.z);if(d<bd){bd=d;best=k;}});
+      if(best>=0){const [bx,bz]=via[best],[nx,nz]=via[best+1]||st.p;
+        // se o ponto mais perto já ficou para trás, pula ele
+        if(Math.hypot(nx-walk.x,nz-walk.z)<Math.hypot(nx-bx,nz-bz))best++;via=via.slice(best);}
+    }
+    for(const v of via)pts.push(v);pts.push(st.p);
+    const clean=pts.filter((q,k)=>k===0||Math.hypot(q[0]-pts[k-1][0],q[1]-pts[k-1][1])>.5);
+    if(clean.length<2){arrive(i);return;}
+    tour.curve=new T.CatmullRomCurve3(clean.map(([x,z])=>new T.Vector3(x,0,z)),false,'centripetal');
+    tour.len=tour.curve.getLength();tour.s=0;tour.target=i;tour.arrived=false;showStop();
+  }
+  function arrive(i){tour.idx=tour.target=i;tour.arrived=true;tour.curve=null;tour.dwell=0;showStop();}
+  function placeStop(i){const st=TOUR[i];tour.snap=true;walk.x=st.p[0];walk.z=st.p[1];walk.yaw=yawTo(walk.x,walk.z,st.look);walk.pitch=st.pitch||0;}
+  function jumpTo(i){
+    fade.classList.add('on');
+    setTimeout(()=>{placeStop(i);arrive(i);fade.classList.remove('on');},260);
+  }
+  function setTour(on){
+    tour.on=on;tourBox.hidden=!on;tourList.hidden=true;stage.closest('.viewer').classList.toggle('touring',on);
+    if(on){if(!walk.on)setWalk(true);walkBox.hidden=true;placeStop(0);arrive(0);tour.playing=true;showStop();}
+    else{tour.playing=false;tour.curve=null;if(walk.on)setWalk(false);}
+  }
+  tourBtn.addEventListener('click',()=>setTour(!tour.on));
+  tq('[data-t="exit"]').addEventListener('click',()=>setTour(false));
+  tq('[data-t="prev"]').addEventListener('click',()=>jumpTo(Math.max(0,tour.target-(tour.arrived?1:0)-(tour.arrived?0:1))));
+  tq('[data-t="next"]').addEventListener('click',()=>jumpTo(Math.min(TOUR.length-1,tour.arrived?tour.idx+1:tour.target)));
+  tq('[data-t="list"]').addEventListener('click',()=>{tourList.hidden=!tourList.hidden;});
+  tq('[data-t="play"]').addEventListener('click',()=>{
+    tour.playing=!tour.playing;
+    if(tour.playing&&tour.arrived&&tour.idx===TOUR.length-1){placeStop(0);arrive(0);}
+    else if(tour.playing&&!tour.arrived&&!tour.curve)legTo(tour.target,false);
+    showStop();});
+  const spBtn=tq('[data-t="speed"]');
+  spBtn.addEventListener('click',()=>{tour.speed=tour.speed===1?2:tour.speed===2?4:1;spBtn.textContent=tour.speed+'×';});
+  function stepTour(dt){
+    const manual=walk.keys.size||walk.hold;
+    if(manual){ // a pessoa assumiu o controle: anda livre e o tour espera
+      if(tour.curve&&!tour.arrived){tour.curve=null;}
+      if(tour.playing){tour.playing=false;showStop();}
+      stepWalk(dt);return;}
+    const sec=dt/1000,dragging=performance.now()-tour.lastDrag<1800;
+    if(tour.playing&&tour.curve){
+      tour.s=Math.min(tour.len,tour.s+3.2*tour.speed*sec);
+      const u=tour.s/tour.len,pnt=tour.curve.getPointAt(u),tan=tour.curve.getTangentAt(u);
+      walk.x=pnt.x;walk.z=pnt.z;
+      const st=TOUR[tour.target],left=tour.len-tour.s;
+      let want=Math.atan2(tan.x,tan.z);
+      if(left<10)want+=angDiff(want,yawTo(walk.x,walk.z,st.look))*(1-left/10);
+      if(!dragging){walk.yaw+=angDiff(walk.yaw,want)*Math.min(1,sec*2.2);walk.pitch+=(-.04-walk.pitch)*Math.min(1,sec*2);}
+      if(tour.s>=tour.len)arrive(tour.target);
+    }else if(tour.arrived&&!dragging){
+      const st=TOUR[tour.idx];
+      walk.yaw+=angDiff(walk.yaw,yawTo(walk.x,walk.z,st.look))*Math.min(1,sec*2.5);
+      walk.pitch+=((st.pitch||0)-walk.pitch)*Math.min(1,sec*2.5);
+    }
+    if(tour.playing&&tour.arrived){
+      tour.dwell+=sec*tour.speed;
+      if(tour.dwell>6&&tour.idx<TOUR.length-1)legTo(tour.idx+1,true);
+      else if(tour.dwell>6){tour.playing=false;showStop();}
+    }
+    const eye=groundY(walk.x,walk.z)+1.65;
+    camera.position.set(walk.x,tour.snap?eye:camera.position.y+(eye-camera.position.y)*Math.min(1,sec*6),walk.z);tour.snap=false;
+    const y=camera.position.y;
+    camera.lookAt(walk.x+Math.sin(walk.yaw)*Math.cos(walk.pitch),y+Math.sin(walk.pitch),walk.z+Math.cos(walk.yaw)*Math.cos(walk.pitch));
+  }
+
   function tick(ts){
     const dt=Math.min(64,Math.max(0,ts-last));last=ts;
-    if(walk.on){camera.fov!==62&&(camera.fov=62,camera.updateProjectionMatrix());stepWalk(dt);updateLabels();updateCompass();render(camera,ts);requestAnimationFrame(tick);return;}
+    if(walk.on){camera.fov!==62&&(camera.fov=62,camera.updateProjectionMatrix());tour.on?stepTour(dt):stepWalk(dt);updateLabels();updateCompass();render(camera,ts);requestAnimationFrame(tick);return;}
     if(camera.fov!==40){camera.fov=40;camera.updateProjectionMatrix();}
     const k=reduce.matches?1:1-Math.exp(-dt/110);
     orbit.az+=(dest.az-orbit.az)*k;orbit.tilt+=(dest.tilt-orbit.tilt)*k;
@@ -180,7 +268,7 @@ function runViewer(){
       const prev=Math.hypot(old.x-other.x,old.y-other.y),now=Math.hypot(ev.clientX-other.x,ev.clientY-other.y);
       if(prev>3&&now>3)zoom(prev/now,(ev.clientX+other.x)/2,(ev.clientY+other.y)/2);
       pan(dx/2,dy/2);
-    }else if(walk.on){walk.yaw-=dx*.004;walk.pitch=clamp(walk.pitch-dy*.004,-1.2,1.2);}
+    }else if(walk.on){tour.lastDrag=performance.now();walk.yaw-=dx*.004;walk.pitch=clamp(walk.pitch-dy*.004,-1.2,1.2);}
     else if(mode==='pan')pan(dx,dy);else rotate(dx,dy);
     old.x=ev.clientX;old.y=ev.clientY;
   });
@@ -198,7 +286,7 @@ function runViewer(){
     if(a){ev.preventDefault();a();}
   });
 
-  viewButtons.forEach(b=>b.addEventListener('click',()=>{if(walk.on)setWalk(false);selectView(b.dataset.view);}));
+  viewButtons.forEach(b=>b.addEventListener('click',()=>{if(tour.on)setTour(false);if(walk.on)setWalk(false);selectView(b.dataset.view);}));
   document.querySelector('.wordmark').addEventListener('click',ev=>{ev.preventDefault();selectView('overview');});
   document.getElementById('zoom-in').addEventListener('click',()=>zoom(.72));
   document.getElementById('zoom-out').addEventListener('click',()=>zoom(1.38));
@@ -291,6 +379,6 @@ function runViewer(){
 
   const _lab=updateLabels;updateLabels=()=>{_lab();updatePins();};
   labBtn.addEventListener('click',()=>{pinLayer.hidden=labelLayer.hidden;});
-  window.__fenix={camera,orbit,dest,selectView,openPano};
+  window.__fenix={camera,orbit,dest,selectView,openPano,tour,walk,solids:model.solids,groundY};
 }
 

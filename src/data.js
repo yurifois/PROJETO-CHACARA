@@ -117,6 +117,38 @@ const VIEWS={
   cerca:{target:[-104,2,-30],az:-1.2,tilt:1.25,dist:42},
   desnivel:{target:[-60,1,0],az:-1.05,tilt:1.22,dist:240},
 };
+// Tour virtual: caminhada guiada pelo terreno inteiro, do portão 1 ao portão 2.
+// p = onde a pessoa para; look = para onde olha; via = pontos do caminho desde a parada anterior (por estradas e gramado).
+const TOUR=[
+  {id:'portao',t:'Portão de entrada',p:[-101.5,-5.5],look:[-111,-6],
+   txt:'Portão 1, na estrada de terra. A cerca viva de 3 m acompanha todo o perímetro e faz uma curva para dentro até os pilares.'},
+  {id:'entrada',t:'Estrada de entrada',p:[-98.5,-13.5],look:[-70,-45],via:[[-101.5,-10.5]],
+   txt:'A estrada principal sobe pelo gramado. À esquerda, a trilha em curva leva à casa 1; em frente, o caminho segue para as casas 2, 3 e 4.'},
+  {id:'pergolado',t:'Pergolado e caixa-d’água',p:[-75.5,-76.5],look:[-55,-74],via:[[-80.5,-76.5]],
+   txt:'O pergolado de madeira fica atrás da casa 1. Mais adiante, a caixa-d’água branca no alto da coluna de 5 m.'},
+  {id:'casa1',t:'Casa 1',p:[-75.5,-54.5],look:[-52,-59],
+   txt:'Casa principal, com telhado de telha cerâmica e varanda envidraçada. A fileira de coqueiros acompanha a fachada.'},
+  {id:'piscina',t:'Piscina',p:[-49.5,-30.5],look:[-53,-41],via:[[-59.5,-29.5]],
+   txt:'Piscina de fibra com deck de pedra, escadinha de inox, chuveirinho e espreguiçadeiras. Ao lado, o canteiro de flores.'},
+  {id:'horta',t:'Horta hidropônica',p:[-15.5,-57.5],look:[-10,-71],via:[[-30.5,-39.5]],
+   txt:'Estufa em túnel com cobertura plástica sobre arcos de ferro, e as bancadas da hidroponia por dentro.'},
+  {id:'churrasqueira',t:'Churrasqueira',p:[-21.5,-39.5],look:[-11,-31],
+   txt:'Churrasqueira com cobertura de telha e chaminé, entre a horta e as casas 3 e 4.'},
+  {id:'casas34',t:'Casas 3 e 4 e garagem',p:[-4.5,9.5],look:[6,-22],
+   txt:'A casa 3 com a garagem coberta ao lado, e a casa 4 logo à direita. Atrás delas, a lavanderia.'},
+  {id:'casa2',t:'Casa 2',p:[-41.5,33.5],look:[-28,21],via:[[-22.5,-1.5],[-42.5,18.5],[-42.5,22.5],[-43.5,29.5]],
+   txt:'Frente da casa 2: a empena branca, o carro e o muro do quintal. A lona azul cobre as duas pontas do telhado.'},
+  {id:'catavento',t:'Cata-vento',p:[-11.5,54.5],look:[-11.6,38.6],pitch:.32,
+   txt:'Cata-vento de 11 m, entre as duas árvores abaixo da casa 2.'},
+  {id:'caseiro',t:'Casa do caseiro e depósitos',p:[44.5,60.5],look:[58,46],via:[[23.5,57.5],[30.5,54.5]],
+   txt:'Casa do caseiro e os depósitos, no setor dos fundos à direita.'},
+  {id:'canil',t:'Canil e ferramentas',p:[45.5,23.5],look:[66,26],via:[[38.5,38.5],[41.5,25.5]],
+   txt:'O canil de três baias, cercado por tela, junto ao depósito de ferramentas.'},
+  {id:'galinheiro',t:'Galinheiro',p:[91.5,8.5],look:[92,28],via:[[45.5,12.5],[68.5,5.5],[82.5,6.5],[86.5,8.5]],
+   txt:'O galinheiro, no cercado do canto direito do terreno.'},
+  {id:'fundos',t:'Fundos e portão 2',p:[-77.5,90.5],look:[-80,101],via:[[86.5,8.5],[64.5,2.5],[53.5,3.5],[48.5,6.5],[45.5,7.5],[42.5,20.5],[36.5,64.5],[17.5,73.5],[0.5,72.5],[-13.5,82.5],[-25.5,87.5],[-47.5,88.5],[-65.5,94.5]],
+   txt:'O caminho pelos fundos, entre a mata, chega ao portão 2. Fim do tour.'},
+];
 // pontos das fotos 360° (mesmos de tools/unreal/video.py, modo "pano"): x, z e altura da câmera em metros; look = para onde abre olhando
 const PANOS=[
   {id:'portao',t:'Portão de entrada',x:-121,z:-6.2,h:1.7,look:[-100,-6.2]},

@@ -16,6 +16,7 @@
     </a>
     <div class="head-actions">
       <button type="button" id="open-film" class="outline accent" title="Filme renderizado na Unreal Engine 5"><span aria-hidden="true">▶</span> Filme</button>
+      <button type="button" id="open-tour" class="outline accent" title="Caminhada guiada pelo terreno todo"><span aria-hidden="true">⛶</span> Tour virtual</button>
       <button type="button" id="open-pano" class="outline accent" title="Visita em 360° com imagens da Unreal Engine 5"><span aria-hidden="true">◎</span> Visita 360°</button>
       <a class="outline" href="chacara-fenix.kmz" download title="Abrir a ortofoto e os setores no Google Earth"><span aria-hidden="true">⌖</span> Google Earth (KMZ)</a>
       <button type="button" id="fullscreen" class="outline" title="Tela cheia"><span aria-hidden="true">⛶</span> Tela cheia</button>
@@ -26,6 +27,22 @@
       <div id="stage" class="stage"></div>
       <div id="labels" class="labels" aria-hidden="true"></div>
       <div id="pins" class="pins"></div>
+      <div id="tour-fade" class="tour-fade" aria-hidden="true"></div>
+      <section id="tour" class="tour" hidden aria-label="Tour virtual">
+        <div class="tour-card" aria-live="polite">
+          <p class="tour-n"></p><h2 class="tour-t"></h2><p class="tour-txt"></p>
+        </div>
+        <div class="tour-bar">
+          <button type="button" data-t="prev" aria-label="Parada anterior">⏮</button>
+          <button type="button" data-t="play" class="main" aria-pressed="true">❚❚ Pausar</button>
+          <button type="button" data-t="next" aria-label="Próxima parada">⏭</button>
+          <button type="button" data-t="speed" title="Velocidade da caminhada">1×</button>
+          <button type="button" data-t="list" aria-haspopup="true">Paradas</button>
+          <button type="button" data-t="exit">Sair</button>
+        </div>
+        <div class="tour-list" hidden></div>
+        <p class="tour-help">Arraste para olhar em volta · W A S D para andar livre (o tour pausa) · ▶ continua</p>
+      </section>
       <div id="walk-pad" class="walk-pad" hidden aria-label="Controles do modo caminhar">
         <p>Caminhar · W A S D ou setas · arraste para olhar · Shift corre</p>
         <div class="pad"><button type="button" data-move="tl" aria-label="Virar à esquerda">↶</button><button type="button" data-move="f" aria-label="Andar para frente">▲</button><button type="button" data-move="tr" aria-label="Virar à direita">↷</button>
