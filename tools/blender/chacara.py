@@ -579,26 +579,33 @@ def greenhouse():
     x0, z0, x1, z1 = D["GREENHOUSE"]["r"]
     w, d, cx, cz = x1 - x0, z1 - z0, (x0 + x1) / 2, (z0 + z1) / 2
     y = ground(cx, cz)
-    r = d / 2 - .2
-    sy = D["GREENHOUSE"]["h"] / r
+    # túnel de arco (fotos 0584/0603): lona plástica translúcida sobre arcos de ferro, as duas pontas fechadas
+    r, H = d / 2 - .1, D["GREENHOUSE"]["h"]
+    N, xa, xb = 32, x0 + .2, x1 - .2
+    prof = [(cz + r * math.cos(math.pi * k / N), y + .35 + (H - .35) * math.sin(math.pi * k / N)) for k in range(N + 1)]
+    prof = [(prof[0][0], y)] + prof + [(prof[-1][0], y)]
     bm = bmesh.new()
-    bmesh.ops.create_cone(bm, cap_ends=False, segments=48, radius1=r, radius2=r, depth=w - .4)
-    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.y < -1e-3], context="VERTS")
+    rows = []
+    steps = 24
+    for i in range(steps + 1):
+        xx = xa + (xb - xa) * i / steps
+        rows.append([bm.verts.new((xx, -zz, yy)) for zz, yy in prof])
+    for i in range(steps):
+        for k in range(len(prof) - 1):
+            bm.faces.new((rows[i][k], rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]))
+    for row in (rows[0], rows[-1]):  # pontas fechadas com plástico
+        bm.faces.new(row)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces[:])
     o = K._obj("estufa", bm, [M["plastic"]])
-    o.rotation_euler = (0, math.pi / 2, 0)
-    o.scale = (sy, 1, 1)
-    o.location = (cx, -cz, y)
     for p in o.data.polygons:
         p.use_smooth = True
     for i in range(11):
-        xx = x0 + .2 + (w - .4) * i / 10
-        bm = bmesh.new()
-        bmesh.ops.create_circle(bm, segments=32, radius=r)
-        o2 = K._obj("arco", bm, [M["lattice"]])
-        o2.location = (xx, -cz, y)
-        o2.rotation_euler = (0, math.pi / 2, 0)
-        o2.scale = (sy, 1, 1)
-        sk = o2.modifiers.new("arame", "SKIN") if False else None
+        xx = xa + (xb - xa) * i / 10
+        pts = [(xx, -zz, yy) for zz, yy in prof]
+        for a1, b1 in zip(pts, pts[1:]):
+            K.tube("arco", a1, b1, .03, M["lattice"], 8)
+    for zz in (cz - r, cz + r):  # baldrame de madeira nas laterais
+        K.box("baldrame", xa, xb, -zz - .08, -zz + .08, y, y + .35, M["wood"])
     for zz in (-2.3, 0, 2.3):
         K.box("bancada", x0 + 1, x1 - 1, -cz - zz - .45, -cz - zz + .45, y, y + .8, M["wood"])
         for k in range(int((w - 2) / .5)):

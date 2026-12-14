@@ -340,7 +340,7 @@ function createModel(host){
     ferro:std(0x2b2e30,{roughness:.45,metalness:.75}),portao_verde:std(0x2f6b3d,{roughness:.45,metalness:.5}),
     trelica:std(0x8f9496,{roughness:.4,metalness:.8}),tela:std(0x9da3a0,{roughness:.5,metalness:.6,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false}),
     caixa_dagua:std(0xeef0ee,{roughness:.4}),tanque_azul:std(0x2f6fb5,{roughness:.4}),lona_azul:std(0x3a74b0,{roughness:.62}),
-    sombrite:std(0x26292b,{roughness:.95,side:T.DoubleSide}),plastico_estufa:std(0xeef0ea,{roughness:.35,transparent:true,opacity:.55,side:T.DoubleSide,depthWrite:false}),
+    sombrite:std(0x26292b,{roughness:.95,side:T.DoubleSide}),plastico_estufa:std(0xe9e6da,{roughness:.45,transparent:true,opacity:.86,side:T.DoubleSide,depthWrite:false,emissive:0x1c1b16}),
     vidro:glassMat,vidro_varanda:glassMat,agua:waterMat,azulejo_piscina:poolTileMat,placa_fenix:placaMat,
     inox:std(0xd8dcdf,{roughness:.18,metalness:1}),borda_piscina:std(0xb8e6ef,{roughness:.3}),
   };
