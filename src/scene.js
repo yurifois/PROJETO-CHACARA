@@ -216,6 +216,13 @@ function createModel(host){
   const H=siteData.geo.contextHalf;
   const satTex=tex('context.jpg');satTex.wrapS=satTex.wrapT=T.ClampToEdgeWrapping;
   const contextMat=std(0x8a8a8a,{map:satTex,roughness:1,polygonOffset:true,polygonOffsetFactor:2,polygonOffsetUnits:2});
+  // o satélite do entorno não existe embaixo da ortofoto (só na faixa da borda, onde a ortofoto esmaece):
+  // nos pontos baixos do terreno as duas camadas ficavam na mesma altura e o satélite aparecia tremendo por cima
+  contextMat.onBeforeCompile=sh=>{
+    sh.uniforms.uHole={value:new T.Vector4(OX+22,OZ+22,OX+OW-22,OZ+OD-22)};
+    sh.vertexShader='varying vec2 vCtxXZ;\n'+sh.vertexShader.replace('#include <worldpos_vertex>','#include <worldpos_vertex>\nvCtxXZ=(modelMatrix*vec4(transformed,1.)).xz;');
+    sh.fragmentShader='uniform vec4 uHole;varying vec2 vCtxXZ;\n'+sh.fragmentShader.replace('void main() {','void main() {\n  if(vCtxXZ.x>uHole.x&&vCtxXZ.y>uHole.y&&vCtxXZ.x<uHole.z&&vCtxXZ.y<uHole.w)discard;');
+  };
   const context=mesh(terrainGrid(-H,-H,2*H,2*H,48,48,-.15,0),contextMat,scene,false);
   const plainBase=new T.Color('#c8c2a6');
   function setContext(on){contextMat.map=on?satTex:null;contextMat.color.set(on?0x8a8a8a:plainBase);contextMat.needsUpdate=true;refresh();}
