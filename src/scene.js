@@ -251,7 +251,12 @@ function createModel(host){
       mask=x.getImageData(0,0,MW,MH).data;last=null;refresh();};
     img.src=assets['ortho.jpg'];
     const o=new T.Object3D();let last=null;
+    // grama 3D só dentro da chácara (dentro da cerca viva); fora dela fica só a imagem de satélite
+    const ring=[...HEDGE.paths[1],...HEDGE.paths[0]];
+    function inLot(x,z){let d=false;for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [ax,az]=ring[i],[bx,bz]=ring[j];
+      if((az>z)!==(bz>z)&&x<ax+(z-az)*(bx-ax)/(bz-az))d=!d;}return d;}
     function lawn(x,z){
+      if(!inLot(x,z))return false;
       const u=Math.floor((x-OX)/OW*MW),v=Math.floor((z-OZ)/OD*MH);
       if(u<0||v<0||u>=MW||v>=MH)return false;
       const k=(v*MW+u)*4,r=mask[k],gg=mask[k+1],b=mask[k+2];

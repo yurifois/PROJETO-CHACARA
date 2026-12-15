@@ -869,7 +869,7 @@ def entrada():
     K.inp(b, "Roughness", .5)
     # do lado de fora do portão, à direita de quem chega pela estrada, na beira da estrada e na frente da cerca viva, virada para a
     # estrada (foto 0586). Rotação +90: a frente da placa (+y local do Blender) olha para o oeste, para a estrada.
-    px, pz = -123.7, -17.4
+    px, pz = -123.7, 4.6   # direita de quem olha da estrada para o portão (para o +x) é o +z
     g = group(px, pz, 90)
     for sx in (-.75, .75):
         lbox(g, "poste_placa", .06, 1.6, .06, M["white"], sx, .8, 0)
