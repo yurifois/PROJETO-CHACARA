@@ -74,3 +74,5 @@ footer{padding:0 2px 14px;font-size:12px;color:var(--muted)}
 .tour-help{margin:0;font-size:11.5px;color:#f8f6ee;text-shadow:0 1px 3px #000c}
 .viewer.touring .tools,.viewer.touring .switches,.viewer.touring .compass,.viewer.touring .hint{display:none}
 @media(max-width:620px){.tour{left:8px;right:8px;bottom:8px}.tour-card{padding:10px 12px}.tour-t{font-size:16px}.tour-txt{font-size:12.5px}.tour-help{display:none}.tour-bar button{padding:0 9px}}
+
+.label.room{background:#fffdf6f0;font-size:11px;padding:2px 8px}.label.room::after{display:none}

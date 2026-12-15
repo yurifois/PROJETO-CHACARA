@@ -372,12 +372,14 @@ function createModel(host){
     vidro:glassMat,vidro_varanda:glassMat,agua:waterMat,azulejo_piscina:poolTileMat,placa_fenix:placaMat,
     inox:std(0xd8dcdf,{roughness:.18,metalness:1}),borda_piscina:std(0xb8e6ef,{roughness:.3}),
   };
-  const solids=[];
+  const solids=[],cutParts=[];
+  function setCutaway(on){cutParts.forEach(o=>{o.visible=!on;});renderer.shadowMap.needsUpdate=true;refresh();}
   const loaded=new Promise(ok=>{
     const gl=new GLTFLoader();gl.setMeshoptDecoder(MeshoptDecoder);
     gl.load('modelo/construcoes.glb',g=>{
       g.scene.traverse(o=>{
         if(!o.isMesh)return;
+        if(/__c2/.test(o.name))cutParts.push(o); // telhado da casa 2: some no modo planta
         const name=(o.material.name||o.name).replace(/\.\d+$/,'');
         o.material=MATS[name]||std(o.material.color||0xcccccc);
         o.castShadow=!['agua','tela','plastico_estufa'].includes(name);o.receiveShadow=true;
@@ -653,5 +655,5 @@ function createModel(host){
     if(sz.x!==fxW||sz.y!==fxH){composer.setSize(sz.x,sz.y);fxW=sz.x;fxH=sz.y;}
     composer.render(dt);dirty=false;
   }
-  return {renderer,scene,render,refresh,light,setContext,groundY,north:NORTH,solids,isDirty:()=>dirty};
+  return {renderer,scene,render,refresh,light,setContext,setCutaway,groundY,north:NORTH,solids,isDirty:()=>dirty};
 }

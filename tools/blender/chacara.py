@@ -431,14 +431,107 @@ def porch(g, s, w, d, v):
     mesh_from_tris("telhado_varanda", [tuple(tri[:3]), tuple(tri[3:])], M[v.get("roof", s["roofMat"])], g, .02, .07)
 
 
+def planta(g, P):
+    """Casa pela planta baixa: paredes com vãos de verdade (portas, janelas, basculantes), pisos por cômodo,
+    esteios dos vãos abertos e cortinas. P = CASA2_PLAN de data.js (coordenadas locais do grupo)."""
+    h = P["h"]
+    for f in P["floors"]:
+        x0, z0, x1, z1 = f["r"]
+        cx, cz = (x0 + x1) / 2, (z0 + z1) / 2
+        lbox(g, "embasamento", x1 - x0 + .1, .9, z1 - z0 + .1, M["plinth"], cx, -.3, cz)
+        lbox(g, "piso_comodo", x1 - x0, .04, z1 - z0, M[f["m"]], cx, .17, cz, bevel=0)
+    for wl in P["walls"]:
+        (ax_, az_), (bx_, bz_) = wl["a"], wl["b"]
+        along_z = abs(ax_ - bx_) < 1e-6
+        lo, hi = sorted((az_, bz_) if along_z else (ax_, bx_))
+        c = ax_ if along_z else az_
+        ext = "in" in wl
+        t = .18 if ext else .12
+        mat = M.get(wl["m"], M["white"])
+        liner = ext and wl["m"] != "white"
+
+        def box(name, a0, a1, y0, y1, m, off=0.0, th=None):
+            th = th or t
+            L, H = a1 - a0, y1 - y0
+            if L <= .005 or H <= .005:
+                return
+            am, ym = (a0 + a1) / 2, .15 + (y0 + y1) / 2
+            if along_z:
+                lbox(g, name, th, H, L, m, c + off, ym, am, bevel=0)
+            else:
+                lbox(g, name, L, H, th, m, am, ym, c + off, bevel=0)
+
+        def piece(a0, a1, y0, y1):
+            box("parede", a0, a1, y0, y1, mat)
+            if liner:   # reboco branco do lado de dentro de uma parede de madeira
+                box("reboco_interno", a0, a1, y0, y1, M["white"], wl["in"] * (t / 2 + .006), .012)
+        ops = sorted([o for o in wl.get("ops", []) if o["k"] != "ac"], key=lambda o: o["a0"])
+        cur = lo - t / 2
+        for o in ops:
+            a0, a1, k = o["a0"], o["a1"], o["k"]
+            piece(cur, a0, 0, h)
+            cur = a1
+            if k == "v":
+                continue
+            y0, y1 = {"d": (0, 2.1), "w": (1.0, 2.1), "b": (1.75, 2.25)}[k]
+            piece(a0, a1, 0, y0)
+            piece(a0, a1, y1, h)
+            # batentes e caixilho em volta do vão
+            for (b0, b1, c0, c1) in ((a0, a0 + .05, y0, y1), (a1 - .05, a1, y0, y1), (a0, a1, y1 - .05, y1)) + \
+                    (((a0, a1, y0, y0 + .05),) if k != "d" else ()):
+                box("batente", b0, b1, c0, c1, M["frame"], 0, t + .02)
+            if k == "d":
+                box("porta", a0 + .05, a1 - .05, 0, y1 - .05, M["door"], 0, .04)
+            else:
+                box("vidro", a0 + .05, a1 - .05, y0 + .05, y1 - .05, M["glass"], 0, .02)
+                if k == "w":   # travessa e montante do caixilho
+                    box("caixilho", (a0 + a1) / 2 - .025, (a0 + a1) / 2 + .025, y0, y1, M["frame"], 0, .05)
+                    box("caixilho", a0, a1, (y0 + y1) / 2 - .02, (y0 + y1) / 2 + .02, M["frame"], 0, .05)
+            if o.get("aw"):   # toldo de concreto sobre a janela, do lado de fora
+                out = -wl["in"]
+                box("toldo", a0 - .25, a1 + .25, y1 + .25, y1 + .31, M["concrete"], out * (t / 2 + o["aw"] / 2), o["aw"])
+        piece(cur, hi + t / 2, 0, h)
+        for o in wl.get("ops", []):
+            if o["k"] == "ac":
+                out = -wl.get("in", 1)
+                box("ar_condicionado", o["a0"], o["a1"], 1.75, 2.3, M["white"], out * (t / 2 + .17), .32)
+    for x, z in P.get("posts", []):
+        lbox(g, "esteio", .14, h, .14, M["post"], x, h / 2 + .15, z)
+    for cu in P.get("curtains", []):
+        (ax_, az_), (bx_, bz_) = cu["a"], cu["b"]
+        lbox(g, "cortina", max(abs(bx_ - ax_), .03), h, max(abs(bz_ - az_), .03), M[cu["m"]],
+             (ax_ + bx_) / 2, h / 2 + .15, (az_ + bz_) / 2, bevel=0)
+
+
+def roof_only(s, g, w, d):
+    """Água de telhado ligada a outra (ala da garagem, sala a sudeste): sem paredes próprias; oitão opcional."""
+    axis = s.get("axis") or ("x" if w >= d else "z")
+    tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
+    mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .07)
+    mesh_from_tris("forro", tris, M["soffit"], g, s["h"] + .04, 0)
+    e = s.get("end")
+    if e and s["roof"] == "gable" and not swap:
+        hd = S / 2
+        r = lambda z: rise * (1 - abs(z) / hd)
+        x, z0, z1 = e["at"], e["z0"], e["z1"]
+        pts = [(x, 0, z0), (x, r(z0), z0), (x, rise, 0), (x, r(z1), z1), (x, 0, z1)]
+        mesh_from_tris("oitao", [(pts[0], pts[i], pts[i + 1]) for i in range(1, 4)], M[e["mat"]], g, s["h"] + .15, .15)
+
+
 def building(s):
     cx, cz, w, d, rot = rect_of(s)
     g = group(cx, cz, rot)
+    if s.get("roofOnly"):
+        roof_only(s, g, w, d)
+        return g
     ov = .15 if s.get("open") else .45
     ww, dd = w - 2 * ov, d - 2 * ov
-    lbox(g, "embasamento", w - .1, .9, d - .1, M["plinth"], 0, -.3, 0)
+    if not s.get("plan"):
+        lbox(g, "embasamento", w - .1, .9, d - .1, M["plinth"], 0, -.3, 0)
     wall = M.get(s.get("wall"), M["white"])
-    if s.get("walls"):
+    if s.get("plan"):
+        planta(g, s["plan"])
+    elif s.get("walls"):
         for i, (x0, z0, x1, z1) in enumerate(s["walls"]):
             lbox(g, "parede", x1 - x0, s["h"], z1 - z0, wall, (x0 + x1) / 2, s["h"] / 2 + .15, (z0 + z1) / 2)
             if i != 1 and not s.get("ops"):
@@ -475,7 +568,7 @@ def building(s):
             lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
     # lados com outro acabamento: casa 2 de madeira com o lado leste e a ponta norte rebocados de branco;
     # num telheiro aberto, lona ou cortina pendurada do beiral até o chão
-    for lado, mat in s.get("sideMats", {}).items():
+    for lado, mat in ({} if s.get("plan") else s.get("sideMats", {})).items():
         sg = 1 if lado[0] == "+" else -1
         if lado[1] == "x":
             lbox(g, "parede_lado", .03, s["h"], dd - .02, M[mat], sg * (ww / 2 + .015), s["h"] / 2 + .15, 0, bevel=0)
@@ -509,11 +602,21 @@ def building(s):
                 return (c, y, a) if swap else (a, y, c)
             a0, a1 = p["from"], p["to"]
             mesh_from_tris("lona", [(q(a0, c0), q(a0, c1), q(a1, c1)), (q(a0, c0), q(a1, c1), q(a1, c0))], M[p["mat"]], g, s["h"] + .15, .02)
+    return g
 
 
 def construcoes():
+    cut = OPTS.get("cutaway")   # ex.: --cutaway c2 tira os telhados da casa 2 para ver a planta por dentro
     for s in D["HOUSES"]:
-        building(s)
+        g = building(s)
+        if s.get("plan") or s["id"].startswith("c2-"):   # telhado da casa 2 vai em separado no GLB (o site tira para mostrar a planta)
+            for o in g.children:
+                if o.name.startswith(("telhado", "forro", "oitao", "lona")):
+                    o["corte"] = 1
+        if cut and s["id"].startswith(str(cut)):
+            for o in list(g.children):
+                if o.name.startswith(("telhado", "forro", "oitao", "lona")):
+                    bpy.data.objects.remove(o)
     # tanque azul na lavanderia entre as casas 3 e 4; varandas
     for x, z in [(9.0, -25.5), (9.0, -19), (9.0, -12.5), (16, -14.8), (22, -14.8), (28.5, -14.8)]:
         p = W(x, z)
@@ -1088,7 +1191,7 @@ if OPTS.get("glb"):
             bpy.data.objects.remove(ob)
             continue
         mat = ob.data.materials[0] if ob.data.materials else None
-        grupos.setdefault(mat.name if mat else "sem_material", []).append(ob)
+        grupos.setdefault((mat.name if mat else "sem_material") + ("__c2" if ob.get("corte") else ""), []).append(ob)
     for nome, obs in grupos.items():
         bpy.ops.object.select_all(action="DESELECT")
         for ob in obs:
@@ -1167,7 +1270,20 @@ out = os.path.join(WORK, OPTS.get("out", "frames"))
 os.makedirs(out, exist_ok=True)
 if OPTS.get("blend"):
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(WORK, "chacara.blend"))
-if OPTS.get("stills"):
+if OPTS.get("cam"):   # --cam x,y,z,tx,ty,tz,lens em coordenadas da maquete (y acima do chão); um quadro só
+    v = [float(a) for a in str(OPTS["cam"]).split(",")]
+    cam = scene.camera
+    for c_ in list(cam.constraints):
+        cam.constraints.remove(c_)
+    cam.animation_data_clear()
+    cam.location = W(v[0], v[2], v[1])
+    d_ = W(v[3], v[5], v[4]) - cam.location
+    cam.rotation_euler = d_.to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = v[6]
+    scene.render.filepath = os.path.join(out, OPTS.get("name", "cam") + ".png")
+    bpy.ops.render.render(write_still=True)
+    print("STILL", scene.render.filepath, flush=True)
+elif OPTS.get("stills"):
     for fr in [int(v) for v in str(OPTS["stills"]).split(",")]:
         scene.frame_set(fr)
         scene.render.filepath = os.path.join(out, f"still_{fr:04d}.png")

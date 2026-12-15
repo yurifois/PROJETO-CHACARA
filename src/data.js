@@ -5,6 +5,41 @@ const LOT={x0:-121,x1:127,z0:-103,z1:101};
 const SLOPE={top:5.1,bottom:0}; // desnível informado: 5,1 m da parte superior até a inferior
 
 // Retângulos: [x0,z0,x1,z1]. Telhados: hip (quatro águas), gable (duas águas), shed (uma água).
+// Casa 2 pela planta baixa (15/12/2026; desenho em E:\Projetos\Chacara Fenix\planta-casa2.jpg, sem cotas).
+// Escala pela sobreposição com a ortofoto: a suíte fica sob a lona azul do norte, a garagem é a ala leste e o
+// escritório fica sob a lona azul do sul. Coordenadas locais do telhado principal (c2-a): x = leste, z = sul.
+// walls: a/b = pontas; m = acabamento; in = lado de dentro (parede externa); ops: d porta, w janela, b basculante (alto),
+// ac ar-condicionado; a0/a1 no eixo da parede; aw = toldo. Garagem e varanda são vão aberto (só esteios).
+const CASA2_PLAN={h:2.9,
+  walls:[
+    {"a":[-3.35,-9.0],"b":[-3.35,1.95],"m":"woodwall","ops":[{"k":"w","a0":-7.5,"a1":-6.0},{"k":"w","a0":-3.7,"a1":-2.15},{"k":"w","a0":-0.6,"a1":1.25}],"in":1},
+    {"a":[-3.35,-9.0],"b":[3.35,-9.0],"m":"white","ops":[{"k":"ac","a0":-2.1,"a1":-1.3}],"in":1},
+    {"a":[3.35,-9.0],"b":[3.35,-4.55],"m":"white","ops":[{"k":"ac","a0":-9.25,"a1":-8.45}],"in":-1},
+    {"a":[3.35,-4.55],"b":[6.95,-4.55],"m":"white","ops":[{"k":"b","a0":4.15,"a1":4.65}],"in":1},
+    {"a":[6.95,-4.55],"b":[6.95,5.85],"m":"white","ops":[{"k":"w","a0":-4.0,"a1":-3.3},{"k":"w","a0":-0.35,"a1":1.5},{"k":"w","a0":3.0,"a1":4.85}],"in":-1},
+    {"a":[6.95,5.85],"b":[1.7,5.85],"m":"woodwall","ops":[{"k":"w","a0":3.5,"a1":5.15,"aw":0.7}],"in":-1},
+    {"a":[1.7,5.85],"b":[1.7,9.0],"m":"woodwall","in":-1},
+    {"a":[1.7,9.0],"b":[-2.35,9.0],"m":"woodwall","ops":[{"k":"w","a0":-1.15,"a1":0.5,"aw":0.7}],"in":-1},
+    {"a":[-2.35,1.95],"b":[-2.35,9.0],"m":"woodwall","ops":[{"k":"d","a0":2.05,"a1":2.85},{"k":"w","a0":6.8,"a1":8.35}],"in":1},
+    {"a":[-3.35,1.95],"b":[-2.35,1.95],"m":"woodwall","in":-1},
+    {"a":[-3.35,-4.55],"b":[1.15,-4.55],"m":"white"},
+    {"a":[3.35,-4.55],"b":[2.45,-4.55],"m":"white"},
+    {"a":[2.45,-4.55],"b":[2.45,1.95],"m":"white","ops":[{"k":"d","a0":-4.45,"a1":-3.7},{"k":"d","a0":-2.6,"a1":-1.85},{"k":"d","a0":1.05,"a1":1.85}]},
+    {"a":[4.75,-4.55],"b":[4.75,-0.82],"m":"white","ops":[{"k":"b","a0":-2.1,"a1":-1.4}]},
+    {"a":[6.95,-2.7],"b":[1.15,-2.7],"m":"white","ops":[{"k":"d","a0":6.05,"a1":6.9},{"k":"d","a0":1.6,"a1":2.45}]},
+    {"a":[6.95,-0.82],"b":[2.45,-0.82],"m":"white","ops":[{"k":"d","a0":6.05,"a1":6.9}]},
+    {"a":[2.45,1.95],"b":[6.95,1.95],"m":"white"},
+    {"a":[1.15,-4.55],"b":[1.15,1.95],"m":"white","ops":[{"k":"d","a0":-2.15,"a1":-1.4},{"k":"d","a0":-1.15,"a1":-0.4}]},
+    {"a":[1.15,-1.3],"b":[-3.35,-1.3],"m":"white"},
+    {"a":[1.15,1.95],"b":[-2.35,1.95],"m":"white"},
+    {"a":[1.7,5.85],"b":[-0.3,5.85],"m":"white"},
+    {"a":[-2.17,5.85],"b":[-2.35,5.85],"m":"white"},
+  ],
+  floors:[{"r":[-3.35,-9.0,3.35,-4.55],"m":"paving"},{"r":[-3.35,-4.55,6.95,1.95],"m":"paving"},{"r":[-2.35,1.95,6.95,5.85],"m":"paving"},{"r":[-2.35,5.85,1.7,9.0],"m":"paving"},{"r":[-3.35,1.95,-2.35,9.0],"m":"redfloor"},{"r":[6.95,-4.55,10.9,1.95],"m":"concrete"}],
+  posts:[[-3.25,2.05],[-3.25,4.35],[-3.25,6.65],[-3.25,8.9],[10.8,-4.45],[10.8,-1.3],[10.8,1.85]],
+  curtains:[{"a":[10.85,-4.35],"b":[10.85,1.75],"m":"plastic"},{"a":[7.15,1.9],"b":[10.7,1.9],"m":"shade"}],
+  rooms:[{"n":"Suíte","p":[-0.4,-6.95]},{"n":"WC suíte","p":[3.6,-3.65]},{"n":"Despensa","p":[5.85,-3.65]},{"n":"Área de serviço","p":[5.85,-1.75]},{"n":"WC","p":[3.6,-1.75]},{"n":"Cozinha","p":[4.7,0.55]},{"n":"Circulação","p":[1.8,-0.45]},{"n":"Quarto 2","p":[-1.1,-2.95]},{"n":"Quarto 1","p":[-1.1,0.35]},{"n":"Sala de estar","p":[3.4,3.85]},{"n":"Sala de jantar","p":[-0.7,3.85]},{"n":"Escritório","p":[-0.3,7.45]},{"n":"Varanda","p":[-2.85,5.45]},{"n":"Garagem","p":[8.9,-1.3]}]};
+
 const HOUSES=[
   // Casa 1 — casa principal de madeira com barrado de tijolo (fotos 0581, 0603), varanda envidraçada a oeste,
   // lavanderia de tijolo aparente, pergolado e piscina. Detalhes das fotos em docs/fidelidade-casas.md
@@ -26,21 +61,14 @@ const HOUSES=[
   {id:'c34-laundry',r:[10,-29.6,17.5,-23.1],h:2.7,wall:'white',roof:'gable',axis:'z',roofMat:'tile',pitch:.45},
   {id:'c4',r:[15.05,-22.9,28.9,-14.6],h:2.9,wall:'mint',winStyle:'wood',roof:'gable',axis:'x',roofMat:'fibro',pitch:.3,
     porches:[{side:'+x',depth:3.4,floor:'concrete',post:'iron',roof:'fibro'}]}, // lavanderia aberta em pilares de ferro (foto 0596)
-  // Casa 2 (girada na foto): casa comprida de madeira; a parte lateral, dentro do muro, é garagem aberta
-  {id:'c2-a',c:[-28.2,14.05],w:7.1,d:15.6,rot:-19.3,h:2.9,wall:'woodwall',sideMats:{'+x':'white','-z':'white'},roof:'gable',axis:'z',roofMat:'tile',pitch:.48, // madeira a oeste e na ponta sul; reboco branco no lado leste e na ponta norte (fotos 0587, 0589, 0601)
-    porches:[{side:'-x',a0:1.3,a1:7.8,depth:2.4}, // varanda das cadeiras, voltada para o oeste (fotos 0587/0588)
-             {side:'+z',depth:3.6,floor:'concrete',roof:'tarp'}], // alpendre baixo da ponta sul coberto com a lona azul (foto 0589)
-    patches:[{from:-7.8,to:-3.0,mat:'tarp'}], // lona azul na ponta norte (ortofoto; foto 0601)
-    // aberturas medidas nas fotos: varanda oeste com porta e janelas (0587/0588); lado leste branco com janela
-    // redonda, basculante e ar-condicionado (0601); ponta sul de madeira com janela e toldo sob o alpendre (0589)
-    ops:[{side:'-x',at:4.6,k:'d'},{side:'-x',at:2.4},{side:'-x',at:6.9},{side:'-x',at:-2.6},{side:'-x',at:-5.8},
-         {side:'+x',at:-4.2,w:.55,h:.55,y:1.6},{side:'+x',at:-5.6,w:.6,h:.45,y:2.05},{side:'+x',at:-6.9,k:'ac',y:2.0},
-         {side:'-z',at:.9,w:1.0,h:.9},{side:'-z',at:-1.6,k:'ac',y:1.9},
-         {side:'+z',at:-1.0,w:1.4,h:1.0,awning:.7,awMat:'concrete'},{side:'+z',at:1.9,k:'d'}]},
-  {id:'c2-c',c:[-25.83,22.09],w:2.8,d:5.4,rot:-19.3,h:2.3,wall:'woodwall',roof:'shed',roofMat:'tile',pitch:.48,
-    ops:[{side:'+z',at:0,w:1.3,h:.9,awning:.7,awMat:'concrete'}]}, // janela com toldo (foto 0589)
-  {id:'c2-b',c:[-21.2,16.6],w:8.4,d:8.0,rot:-19.3,h:2.9,wall:'none',roof:'gable',axis:'x',roofMat:'tile',pitch:.48,open:true,
-    sideMats:{'+x':'plastic','+z':'shade'}}, // telheiro aberto: lona branca até o chão no lado leste (foto 0601) e cortina escura no lado sul (foto 0589) // garagem aberta: só telhado e esteios
+  // Casa 2 (girada na foto): madeira a oeste e na ponta sul; reboco branco no lado leste e na ponta norte (fotos 0587, 0589, 0601).
+  // Paredes, portas e janelas pela planta baixa (CASA2_PLAN); os três telhados são ligados, sem vão entre eles.
+  {id:'c2-a',c:[-28.75,15.92],w:7.6,d:18.9,rot:-19.3,h:2.9,wall:'woodwall',sideMats:{'-z':'white'},roof:'gable',axis:'z',roofMat:'tile',pitch:.48,
+    plan:CASA2_PLAN,
+    patches:[{from:-9.15,to:-4.95,mat:'tarp'},{from:6.55,to:9.15,mat:'tarp'}]}, // lonas azuis sobre a suíte e sobre o escritório (ortofoto)
+  {id:'c2-b',c:[-21.2,16.61],w:8.1,d:8.2,rot:-19.3,h:2.9,roofOnly:true,roof:'gable',axis:'x',roofMat:'tile',pitch:.48,
+    end:{at:3.55,z0:-2.7,z1:3.8,mat:'white'}}, // ala da garagem; oitão branco sobre a garagem
+  {id:'c2-c',c:[-24.99,21.37],w:4.1,d:4.8,rot:-19.3,h:2.9,roofOnly:true,roof:'shed',axis:'x',roofMat:'tile',pitch:.07}, // sala de estar a sudeste: água baixa entre a ala e a casa
   // Setor 5 — casa do caseiro e três depósitos
   {id:'s5-long',r:[46.6,39.9,73.6,51.9],h:3.0,wall:'olive',base:{mat:'plinth',h:1.0},winStyle:'wood',roof:'gable',axis:'x',roofMat:'tile',pitch:.45,
     patches:[{from:-5.5,to:3.5,mat:'tarp',side:1,c0:.6,c1:2.2}],doors:4},
@@ -144,6 +172,7 @@ const VIEWS={
   casa1:{target:[-52,2,-55],az:.55,tilt:1.02,dist:62},
   horta:{target:[-11,2,-70],az:-.35,tilt:1.05,dist:44},
   casas34:{target:[8,1,-22],az:.25,tilt:1.0,dist:58},
+  casa2planta:{target:[-25.3,0,16.8],az:-1.908,tilt:.32,dist:36}, // casa 2 sem telhado, na posição do desenho da planta (garagem em cima)
   casa2:{target:[-19,1,15],az:2.1,tilt:1.2,dist:34}, // de frente: lado leste branco, telheiro, carro e muro (foto 0601)
   garagem:{target:[-5,1.5,-16.5],az:-1.15,tilt:1.22,dist:26},
   setores:{target:[74,0,36],az:-.3,tilt:.95,dist:76},

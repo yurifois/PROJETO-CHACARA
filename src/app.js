@@ -43,7 +43,9 @@ function runViewer(){
     dest.az=orbit.az+delta;dest.tilt=v.tilt;
     if(instant){orbit.az=dest.az;orbit.tilt=dest.tilt;orbit.dist=dest.dist;orbit.target.copy(dest.target);}
     viewButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)));
+    cutaway=key==='casa2planta';model.setCutaway(cutaway);
   }
+  let cutaway=false;
   selectView('overview',true);
 
   // ---------- rótulos ----------
@@ -56,6 +58,12 @@ function runViewer(){
     labelLayer.append(el);
     return {el,pos:new T.Vector3(l.p[0],y+l.h,l.p[1]),num:!!l.n,cota:!!l.cota};
   });
+  // cômodos da casa 2 (planta baixa): só aparecem no modo "por dentro"
+  {const h=HOUSES.find(x=>x.plan),r=h.rot*DEG,c=Math.cos(r),s=Math.sin(r);
+   for(const rm of h.plan.rooms){
+     const x=h.c[0]+rm.p[0]*c+rm.p[1]*s,z=h.c[1]-rm.p[0]*s+rm.p[1]*c;
+     const el=document.createElement('div');el.className='label room';el.innerHTML=`<span>${rm.n}</span>`;labelLayer.append(el);
+     labels.push({el,pos:new T.Vector3(x,groundY(x,z)+.4,z),room:true});}}
   const tmp=new T.Vector3();
   let updateLabels=function(){
     if(labelLayer.hidden)return;
@@ -63,7 +71,7 @@ function runViewer(){
     for(const l of labels){
       tmp.copy(l.pos).project(camera);
       const d=camera.position.distanceTo(l.pos);
-      const show=tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05&&(l.num||(l.cota?d<340:d<190));
+      const show=tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05&&(l.room?cutaway&&d<90:!cutaway&&(l.num||(l.cota?d<340:d<190)));
       l.el.style.opacity=show?'1':'0';
       if(show)l.el.style.transform=`translate(-50%,-100%) translate(${(tmp.x*.5+.5)*w}px,${(-tmp.y*.5+.5)*h}px)`;
     }
