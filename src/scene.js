@@ -193,13 +193,14 @@ function createModel(host){
 `;
   const orthoTex=tex('ortho.jpg');orthoTex.wrapS=orthoTex.wrapT=T.ClampToEdgeWrapping;orthoTex.anisotropy=renderer.capabilities.getMaxAnisotropy();
   // ortofoto + detalhe de grama em escala real (some com a distância) + relevo fino da grama no normal map
-  const grassD=tex('leafy_grass-Diffuse.webp',1),grassN=tex('leafy_grass-nor_gl.webp',1,false);
+  const grassD=tex('grass004-Diffuse.webp',1),grassN=tex('grass004-nor_gl.webp',1,false);
+  const soilD=tex('red_laterite_soil_stones-Diffuse.webp',1),soilN=tex('red_laterite_soil_stones-nor_gl.webp',1,false);
   grassN.repeat.set(OW/2.4,OD/2.4);
   const orthoMat=std(0x7d7d7d,{map:orthoTex,normalMap:grassN,normalScale:new T.Vector2(.55,.55),roughness:1,vertexColors:true,transparent:true,envMapIntensity:.4});
   orthoMat.onBeforeCompile=sh=>{
-    sh.uniforms.detailMap={value:grassD};sh.uniforms.detailRepeat={value:new T.Vector2(OW/2.4,OD/2.4)};
+    sh.uniforms.detailMap={value:grassD};sh.uniforms.soilMap={value:soilD};sh.uniforms.detailRepeat={value:new T.Vector2(OW/2.4,OD/2.4)};
     sh.vertexShader='varying float vViewDist;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvViewDist=-mvPosition.z;');
-    sh.fragmentShader='uniform sampler2D detailMap;uniform vec2 detailRepeat;varying float vViewDist;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+    sh.fragmentShader='uniform sampler2D detailMap,soilMap;uniform vec2 detailRepeat;varying float vViewDist;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
       {vec2 du=vMapUv*detailRepeat;
        float bl=smoothstep(.3,.7,nFbm(du*.11));
        vec3 dt=mix(texture2D(detailMap,du).rgb,texture2D(detailMap,mat2(.8,-.6,.6,.8)*du*.43+vec2(.31,.17)).rgb,bl);
@@ -209,7 +210,12 @@ function createModel(host){
        float green=smoothstep(.0,.05,c.g-max(c.r,c.b)*.95);
        float fade=1.-smoothstep(35.,170.,vViewDist);
        vec3 detail=mix(vec3(1.),dt/max(lum,.05)*vec3(.92,1.04,.9),.55)*(.55+lum*1.4);
-       diffuseColor.rgb=mix(c,c*detail,fade*(.3+.7*green));}`);
+       // terra à mostra (pixels avermelhados/marrons da foto): grão de terra laterítica real em vez de grama
+       vec3 sd=texture2D(soilMap,du*1.1).rgb;float sl=dot(sd,vec3(.299,.587,.114));
+       vec3 sdet=mix(vec3(1.),sd/max(sl,.05)*vec3(1.04,.98,.94),.5)*(.35+sl*2.6);
+       float soil=smoothstep(.015,.07,c.r-c.b)*(1.-green);
+       detail=mix(detail,sdet,soil);
+       diffuseColor.rgb=mix(c,c*detail,fade*(.3+.7*max(green,soil)));}`);
   };
   const ortho=mesh(terrainGrid(OX,OZ,OW,OD,320,180,null,22),orthoMat,scene,false);
   ortho.renderOrder=1;
@@ -238,17 +244,19 @@ function createModel(host){
     g.setAttribute('normal',new T.Float32BufferAttribute(P.map((_,k)=>k%3===1?1:0),3));
     const m=new T.MeshStandardMaterial({color:0xffffff,roughness:.9,side:T.DoubleSide});
     m.onBeforeCompile=sh=>{
-      sh.uniforms.uOrtho={value:orthoTex};sh.uniforms.uTime=windU;sh.uniforms.uRect={value:new T.Vector4(OX,OZ,OW,OD)};
-      sh.vertexShader='uniform float uTime;uniform vec4 uRect;varying vec2 vOuv;varying float vTip;\n'+sh.vertexShader
+      sh.uniforms.uOrtho={value:orthoTex};sh.uniforms.uGrass={value:grassD};sh.uniforms.uTime=windU;sh.uniforms.uRect={value:new T.Vector4(OX,OZ,OW,OD)};
+      sh.vertexShader='uniform float uTime;uniform vec4 uRect;varying vec2 vOuv,vGuv;varying float vTip;\n'+sh.vertexShader
         .replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);')
         .replace('#include <begin_vertex>',`#include <begin_vertex>
           vec3 ip=instanceMatrix[3].xyz;vTip=position.y;
           float sw=sin(uTime*1.7+ip.x*.35+ip.z*.27)*.6+sin(uTime*3.3+ip.x*1.3)*.25;
           transformed.xz+=vec2(.07,.05)*sw*position.y*position.y;
-          vOuv=vec2((ip.x-uRect.x)/uRect.z,1.-(ip.z-uRect.y)/uRect.w);`);
-      sh.fragmentShader='uniform sampler2D uOrtho;varying vec2 vOuv;varying float vTip;\n'+sh.fragmentShader
+          vOuv=vec2((ip.x-uRect.x)/uRect.z,1.-(ip.z-uRect.y)/uRect.w);vGuv=ip.xz*.37+position.xz*2.3;`);
+      sh.fragmentShader='uniform sampler2D uOrtho,uGrass;varying vec2 vOuv,vGuv;varying float vTip;\n'+sh.fragmentShader
         .replace('#include <map_fragment>',`vec3 oc=texture2D(uOrtho,vOuv).rgb;
-          diffuseColor.rgb=oc*vec3(.92,1.08,.86)*mix(.5,1.35,vTip);`);
+          // cada lâmina com o tom de uma folha da foto de gramado real (verde, verde-amarelado, seca); base na sombra
+          vec3 gp=texture2D(uGrass,vGuv).rgb;float gl=max(dot(gp,vec3(.299,.587,.114)),.05);
+          diffuseColor.rgb=oc*vec3(.9,1.04,.8)*mix(vec3(1.),gp/gl,.7)*mix(.38,1.05,vTip);`);
     };
     const mesh=new T.InstancedMesh(g,m,N);mesh.receiveShadow=true;mesh.castShadow=false;mesh.frustumCulled=false;mesh.count=0;scene.add(mesh);
     // máscara de gramado: pixels verdes da ortofoto (telhados, pisos, terra e piscina ficam de fora)
@@ -340,6 +348,7 @@ function createModel(host){
   const T_FLOOR=[tex('concrete_tiles-Diffuse.webp'),tex('concrete_tiles-nor_gl.webp',1,false),1.85];
   const T_SQUARE=[tex('square_tiles-Diffuse.webp'),tex('square_tiles-nor_gl.webp',1,false),2.4];
   const T_GRAVEL=[tex('gravel_concrete-Diffuse.webp'),tex('gravel_concrete-nor_gl.webp',1,false),2.12];
+  const T_SOIL=[soilD,soilN,2.0];
   const T_WOOD=[planks,planksN,1.0],T_ZINC=[zinc,zincN,1.12],T_FIBRO=[fibroMap,fibroN,2.0];
   const LUM=new Map([[T_PLASTER[0],.115],[T_FLOOR[0],.107],[T_SQUARE[0],.124],[T_GRAVEL[0],.24],[T_WOOD[0],.139]]);
   const tri=(t,color,props={})=>triplanar(color,t[0],t[1],t[2],{avg:LUM.get(t[0])||0,...props});
@@ -376,7 +385,7 @@ function createModel(host){
     reboco_white:tri(T_PLASTER,0xf3f0e8,{roughness:.92,ns:.5,c:.18}),reboco_beige:tri(T_PLASTER,0xe8d8ba,{roughness:.92,ns:.5,c:.18}),
     reboco_mint:tri(T_PLASTER,0xd4e8d4,{roughness:.92,ns:.5,c:.18}),reboco_olive:tri(T_PLASTER,0xa6a87c,{roughness:.92,ns:.5,c:.18}),
     reboco_brick:tri(T_PLASTER,0xc87856,{roughness:.92,ns:.5,c:.18}),tijolo:tri(T_PLASTER,0xc0683f,{roughness:.9,ns:.7,c:.3}),
-    chamine:tri(T_PLASTER,0xb3603c,{roughness:.9}),terra_vermelha:tri(T_GRAVEL,0x7d3519,{roughness:.98,c:.6}),
+    chamine:tri(T_PLASTER,0xb3603c,{roughness:.9}),terra_vermelha:tri(T_SOIL,0xf0e4dc,{roughness:.97,ns:1.3}),
     caixilho:std(0xf2efe8,{roughness:.45}),forro:std(0xd9d3c7,{roughness:.95,side:T.DoubleSide}),
     ferro:std(0x2b2e30,{roughness:.45,metalness:.75}),portao_verde:std(0x2f6b3d,{roughness:.45,metalness:.5}),
     trelica:std(0x8f9496,{roughness:.4,metalness:.8}),tela:std(0x9da3a0,{roughness:.5,metalness:.6,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false}),

@@ -382,5 +382,37 @@
   "source": "https://polyhaven.com/a/gravel_concrete",
   "license": "CC0",
   "page": "https://polyhaven.com/a/gravel_concrete"
+ },
+ {
+  "asset": "red_laterite_soil_stones",
+  "map": "Diffuse",
+  "file": "red_laterite_soil_stones-Diffuse.webp",
+  "source": "E:/Claude/biblioteca/polyhaven/texturas (2K, reduzida)",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/red_laterite_soil_stones"
+ },
+ {
+  "asset": "red_laterite_soil_stones",
+  "map": "nor_gl",
+  "file": "red_laterite_soil_stones-nor_gl.webp",
+  "source": "E:/Claude/biblioteca/polyhaven/texturas (2K, reduzida)",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/red_laterite_soil_stones"
+ },
+ {
+  "asset": "Grass004",
+  "map": "Diffuse",
+  "file": "grass004-Diffuse.webp",
+  "source": "E:/Claude/biblioteca/ambientcg/materiais/Grass004 (2K, reduzida)",
+  "license": "CC0",
+  "page": "https://ambientcg.com/view?id=Grass004"
+ },
+ {
+  "asset": "Grass004",
+  "map": "nor_gl",
+  "file": "grass004-nor_gl.webp",
+  "source": "E:/Claude/biblioteca/ambientcg/materiais/Grass004 (2K, reduzida)",
+  "license": "CC0",
+  "page": "https://ambientcg.com/view?id=Grass004"
  }
 ]
