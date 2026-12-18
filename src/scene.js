@@ -292,13 +292,14 @@ function createModel(host){
   const waves={value:0};
   function triplanar(color,map,nmap,size,props={}){
     const m=new T.MeshStandardMaterial({color,roughness:.85});
-    const u={triMap:{value:map},triNor:{value:nmap},triScale:{value:1/size},triNs:{value:props.ns??.8},triAvg:{value:props.avg||0},triC:{value:props.c??.5},triStain:{value:props.stain||0},triStainCol:{value:new T.Color(props.stainCol??0xada99f)}};
-    delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
+    const u={triMap:{value:map},triNor:{value:nmap},triScale:{value:1/size},triNs:{value:props.ns??.8},triAvg:{value:props.avg||0},triC:{value:props.c??.5},triStain:{value:props.stain||0},triStainCol:{value:new T.Color(props.stainCol??0xada99f)},
+      triOrtho:{value:props.ortho||0},triOTex:{value:orthoTex},triORect:{value:new T.Vector4(OX,OZ,OW,OD)}};
+    delete props.ortho;delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,u);
       sh.vertexShader='varying vec3 vWPos;varying vec3 vWNor;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.)).xyz;vWNor=normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain;uniform vec3 triStainCol;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
+      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain,triOrtho;uniform vec3 triStainCol;uniform sampler2D triOTex;uniform vec4 triORect;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
           vec3 tN=normalize(vWNor);vec3 bl=pow(abs(tN),vec3(4.));bl/=bl.x+bl.y+bl.z;vec3 tp=vWPos*triScale;
           vec4 tc=texture2D(triMap,tp.zy)*bl.x+texture2D(triMap,tp.xz)*bl.y+texture2D(triMap,tp.xy)*bl.z;
@@ -310,7 +311,19 @@ function createModel(host){
             float st=smoothstep(.55,.9,nVal(vec2(vWPos.x*1.7+vWPos.z*.3,vWPos.y*9.)));
             float t=nHash(floor(vWPos.xz*vec2(4.,3.)+floor(vWPos.y*3.)));
             diffuseColor.rgb*=(.9+.2*t);
-            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*triStainCol,clamp(m*.75+st*.25,0.,1.)*triStain);}`)
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*triStainCol,clamp(m*.75+st*.25,0.,1.)*triStain);}
+          if(triOrtho>0.){
+            // foto real do drone vista de cima (ortofoto): cor, manchas e remendos verdadeiros do telhado/piso;
+            // a textura em metros continua dando o relevo fino (ondas da telha, juntas)
+            vec2 ou=vec2((vWPos.x-triORect.x)/triORect.z,1.-(vWPos.z-triORect.y)/triORect.w);
+            vec3 oc=texture2D(triOTex,ou).rgb;
+            float d=triAvg>0.?dot(tc.rgb,vec3(.2126,.7152,.0722))/triAvg:dot(tc.rgb,vec3(.2126,.7152,.0722))/.35;
+            vec3 photo=oc*mix(1.,clamp(d,.55,1.5),.65)*1.08;
+            float up=smoothstep(.25,.6,tN.y);
+            // copa de árvore que passa por cima da beirada na foto (verde) e sombra muito escura: fica a cor do material
+            float leaf=smoothstep(.0,.06,oc.g-max(oc.r,oc.b)*.98);
+            float dark=1.-smoothstep(.025,.07,dot(oc,vec3(.2126,.7152,.0722)));
+            diffuseColor.rgb=mix(diffuseColor.rgb,photo,up*triOrtho*(1.-max(leaf,dark*.7)));}`)
         .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
           {vec3 nx=texture2D(triNor,tp.zy).xyz*2.-1.,ny=texture2D(triNor,tp.xz).xyz*2.-1.,nz=texture2D(triNor,tp.xy).xyz*2.-1.;
            nx.xy*=triNs;ny.xy*=triNs;nz.xy*=triNs;
@@ -318,7 +331,7 @@ function createModel(host){
            vec3 wn=normalize(wx*bl.x+wy*bl.y+wz*bl.z);
            normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`);
     };
-    m.customProgramCacheKey=()=>'tri';
+    m.customProgramCacheKey=()=>'tri2';
     return m;
   }
   const PBR=(n,size)=>[tex(n+'-Diffuse.webp'),tex(n+'-nor_gl.webp',1,false),size];
@@ -352,9 +365,9 @@ function createModel(host){
   const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.3,transparent:true,opacity:.78});
   const placaMat=std(0xffffff,{map:tex('placa_fenix.png'),roughness:.6});placaMat.map.wrapS=placaMat.map.wrapT=T.ClampToEdgeWrapping;placaMat.map.flipY=false;
   const MATS={
-    telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7}),
-    zinco_ferrugem:tri(T_FIBRO,0xc9bfb6,{roughness:.85,stain:.9,stainCol:0xe0a080}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
-    zinco_claro:tri(T_ZINC,0xffffff,{roughness:.45,metalness:.4}),fibrocimento:tri(T_FIBRO,0xffffff,{roughness:.9}),
+    telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85,ortho:.85}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7,ortho:.85}),
+    zinco_ferrugem:tri(T_FIBRO,0xc9bfb6,{roughness:.85,stain:.9,stainCol:0xe0a080,ortho:.85}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
+    zinco_claro:tri(T_ZINC,0xffffff,{roughness:.45,metalness:.4}),fibrocimento:tri(T_FIBRO,0xffffff,{roughness:.9,ortho:.8}),
     madeira:tri(T_WOOD,0x9c7a56,{c:.8}),tabuas:tri(T_WOOD,0x8b6a49,{c:.8}),esteio:tri(T_WOOD,0x6b4e36,{c:.8}),porta:tri(T_WOOD,0x5e3f2a,{c:.8}),
     parede_madeira:tri(T_WOOD,0x6e4c36,{c:.8}),veneziana:tri(T_WOOD,0x5a4230,{c:.8}),
     concreto:tri(T_GRAVEL,0xb9b5ac),embasamento:tri(T_GRAVEL,0x9a9488),piso:tri(T_FLOOR,0xc4bcae,{roughness:.9,c:.35}),
