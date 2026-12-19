@@ -651,18 +651,35 @@ function createModel(host){
   }
 
   // ---------- humanização: carros, pessoas, cães e galinhas ----------
-  // carros e pessoas: modelos do Blender (tools/blender/humanizacao.py); pessoas no estilo manequim de maquete
+  // carros e pessoas: modelos do Blender (tools/blender/humanizacao.py): 4 tipos de carro e 6 tipos de pessoa, cores trocadas aqui
   {const gl=new GLTFLoader();gl.setMeshoptDecoder(MeshoptDecoder);
-   gl.load('modelo/carro.glb',g=>{
-     for(const car of CARS){const [x,z]=car.c;const c=g.scene.clone(true);
+   const pick=a=>a[Math.floor(rnd(0,a.length))%a.length];
+   gl.load('modelo/carros.glb',g=>{
+     for(const car of CARS){const [x,z]=car.c;const src=g.scene.getObjectByName('carro_'+(car.tipo||'suv'))||g.scene.getObjectByName('carro_suv');
+       const c=src.clone(true); // mantém a transformação do nó: a compressão guarda nela a escala da malha
+       const grp=new T.Group();grp.add(c);
        c.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;
          if(o.material.name==='pintura'){o.material=o.material.clone();o.material.color.set(car.color);o.material.metalness=.55;o.material.roughness=.3;}
          if(o.material.name==='vidro_carro'){o.material.envMapIntensity=1.4;}});
-       c.position.set(x,groundY(x,z),z);c.rotation.y=car.rot*DEG;scene.add(c);}
+       grp.position.set(x,groundY(x,z),z);grp.rotation.y=car.rot*DEG;scene.add(grp);}
      renderer.shadowMap.needsUpdate=true;refresh();});
-   gl.load('modelo/pessoa.glb',g=>{
-     PEOPLE.forEach(([x,z],i)=>{const p=g.scene.clone(true);p.traverse(o=>{if(o.isMesh)o.castShadow=o.receiveShadow=true;});
-       p.position.set(x,groundY(x,z),z);p.rotation.y=rnd(0,6.28);p.scale.setScalar(rnd(.94,1.06));scene.add(p);});
+   gl.load('modelo/pessoas.glb',g=>{
+     const TIPOS=['homem_parado','mulher_vestido','homem_andando','idoso_chapeu','mulher_andando','crianca'];
+     const PAL={pele:[0xe3bf9e,0xc99068,0xa06c48,0x744c33,0xf0d2b8,0x8c5c3e],
+       camisa:[0xefeee8,0xb33a32,0x3e6aa8,0x4f7d4a,0xe0b33a,0x8a8d90,0xd06a2c,0xd88aa0,0x2a2a2c,0x6fa0c8],
+       calca:[0x34466b,0x2a3550,0xa89470,0x262628,0x5c5f63,0x5a4636,0x3c5a8a],
+       cabelo:[0x1c1410,0x2b1d14,0x4a3020,0x7a5a36,0x151212],
+       sapato:[0x1e1c1c,0x4a3426,0xe8e8e6,0x2c3e66,0x6b4a30],chapeu:[0xd4bd86,0xc9ad72]};
+     PEOPLE.forEach(([x,z],i)=>{
+       // quem tem alguém a menos de 1,8 m fica de frente para essa pessoa (conversando); os outros olham para um lado qualquer
+       let par=null,best=1.8;PEOPLE.forEach(([u,w],j)=>{const d=Math.hypot(u-x,w-z);if(j!==i&&d<best){best=d;par=[u,w];}});
+       const tipo=par?(i%2?'mulher_vestido':'homem_parado'):TIPOS[i%TIPOS.length];
+       const p=g.scene.getObjectByName(tipo).clone(true);
+       const mats={};for(const k in PAL){mats[k]=null;}
+       p.traverse(o=>{if(!o.isMesh)return;o.castShadow=o.receiveShadow=true;const n=o.material.name;
+         if(PAL[n]){if(!mats[n]){mats[n]=o.material.clone();mats[n].color.set(pick(PAL[n]));}o.material=mats[n];}});
+       const grp=new T.Group();grp.add(p);
+       grp.position.set(x,groundY(x,z),z);grp.rotation.y=par?Math.atan2(-(par[1]-z),par[0]-x):rnd(0,6.28);grp.scale.setScalar(rnd(.95,1.05));scene.add(grp);});
      renderer.shadowMap.needsUpdate=true;refresh();});}
   const critters=[];
   {const chickenGeo=new T.SphereGeometry(.2,8,6).scale(1,.85,1.35);const chickens=new T.InstancedMesh(chickenGeo,std(0xffffff),26);

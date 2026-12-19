@@ -139,8 +139,8 @@ const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-69.2,-40.2],[-69.1,-32.8],[-38.75,-52
   [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.6,-24.6],[-58.6,-26.4],[-49.2,-25.5],
   [-46.6,-27.6],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-67.2,-26.3],[-27.5,-4.1]];
 
-const CARS=[{c:[-14.5,9.6],rot:157,color:0x8f979c}, // carro na frente da casa 2: lado leste, fora do muro do quintal, perto do telheiro (foto 0601)
-  {c:[-48.6,-64.8],rot:90,color:0xc9ccd0},{c:[-4.4,-16.5],rot:0,color:0x2b2f36},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6},{c:[62,56.5],rot:0,color:0x7b8590}];
+const CARS=[{c:[-14.5,9.6],rot:157,color:0x8f979c,tipo:'suv'}, // carro na frente da casa 2: lado leste, fora do muro do quintal, perto do telheiro (foto 0601)
+  {c:[-48.6,-64.8],rot:90,color:0xe9eaea,tipo:'hatch'},{c:[-4.4,-16.5],rot:0,color:0x2b2f36,tipo:'sedan'},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6,tipo:'picape'},{c:[62,56.5],rot:0,color:0x8a2a24,tipo:'hatch'}];
 const PEOPLE=[[-17.8,13.6],[-18.8,14.2],[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-105.6,-10.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
 
 const LABELS=[
