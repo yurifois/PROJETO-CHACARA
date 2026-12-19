@@ -256,7 +256,7 @@ function createModel(host){
         .replace('#include <map_fragment>',`vec3 oc=texture2D(uOrtho,vOuv).rgb;
           // cada lâmina com o tom de uma folha da foto de gramado real (verde, verde-amarelado, seca); base na sombra
           vec3 gp=texture2D(uGrass,vGuv).rgb;float gl=max(dot(gp,vec3(.299,.587,.114)),.05);
-          diffuseColor.rgb=oc*vec3(.9,1.04,.8)*mix(vec3(1.),gp/gl,.7)*mix(.38,1.05,vTip);`);
+          diffuseColor.rgb=oc*vec3(.97,.99,.84)*mix(vec3(1.),gp/gl,.55)*mix(.4,1.0,vTip);`);
     };
     const mesh=new T.InstancedMesh(g,m,N);mesh.receiveShadow=true;mesh.castShadow=false;mesh.frustumCulled=false;mesh.count=0;scene.add(mesh);
     // máscara de gramado: pixels verdes da ortofoto (telhados, pisos, terra e piscina ficam de fora)
@@ -326,7 +326,7 @@ function createModel(host){
             vec2 ou=vec2((vWPos.x-triORect.x)/triORect.z,1.-(vWPos.z-triORect.y)/triORect.w);
             vec3 oc=texture2D(triOTex,ou).rgb;
             float d=triAvg>0.?dot(tc.rgb,vec3(.2126,.7152,.0722))/triAvg:dot(tc.rgb,vec3(.2126,.7152,.0722))/.35;
-            vec3 photo=oc*mix(1.,clamp(d,.55,1.5),.65)*1.08;
+            vec3 photo=oc*mix(1.,clamp(d,.5,1.6),.85)*.94;
             float up=smoothstep(.25,.6,tN.y);
             // copa de árvore que passa por cima da beirada na foto (verde) e sombra muito escura: fica a cor do material
             float leaf=smoothstep(.0,.06,oc.g-max(oc.r,oc.b)*.98);
@@ -435,46 +435,79 @@ function createModel(host){
     return m;
   }
   const leafMat=foliageMat();
-  // copa = dezenas de cartões de folhas sobre um elipsoide, com normais esféricas e sombra interna
-  function crownTemplate(nCards,cardSize,sd){
+  // Árvore de verdade em vez de "bola": o tronco abre em 3 a 5 pernadas, cada pernada em galhos, e em cada ponta
+  // de galho um tufo de folhas separado. A copa fica irregular, com vãos por onde passa o céu, e os galhos aparecem
+  // por baixo. Espaço normalizado da copa: centro na origem, raio 1 (a instância estica para o raio real).
+  const BASE_Y=-.78;
+  function treeTemplate(nClumps,perClump,cardSize,sd){
     const keep=seed;seed=sd;
-    const P=[],N=[],U=[],C=[];const ga=Math.PI*(3-Math.sqrt(5));
-    for(let i=0;i<nCards;i++){
-      const yv=1-2*(i+.5)/nCards,rr=Math.sqrt(1-yv*yv),th=ga*i+rnd(-.3,.3);
-      const dir=V(Math.cos(th)*rr,yv,Math.sin(th)*rr);
-      if(dir.y<-.6&&rng()<.55)continue;
-      const c=dir.clone().multiplyScalar(rnd(.5,.93));
-      const n=dir.clone().add(V(rnd(-.7,.7),rnd(-.3,.8),rnd(-.7,.7))).normalize();
+    const P=[],N=[],U=[],C=[],BP=[],BN=[],BU=[];
+    // tubo de galho (7 lados, afinando) entre dois pontos
+    const tube=(a,b,r0,r1)=>{
+      const ax=b.clone().sub(a),L=ax.length();ax.normalize();
+      const t1=Math.abs(ax.y)<.95?V(0,1,0).cross(ax).normalize():V(1,0,0);const t2=ax.clone().cross(t1);
+      const ring=(p,r)=>[0,1,2,3,4,5,6,7].map(i=>{const th=i/7*Math.PI*2;const n=t1.clone().multiplyScalar(Math.cos(th)).addScaledVector(t2,Math.sin(th));return [p.clone().addScaledVector(n,r),n,i/7];});
+      const A=ring(a,r0),B=ring(b,r1);
+      for(let i=0;i<7;i++)for(const [R,k] of [[A,i],[B,i],[B,i+1],[A,i],[B,i+1],[A,i+1]]){
+        const [p,n,u]=R[k];BP.push(p.x,p.y,p.z);BN.push(n.x,n.y,n.z);BU.push(u*.5,(R===A?0:L)*.9);}
+    };
+    // tufos: pontos na casca de cima e dos lados da copa, nunca embaixo
+    const clumps=[];
+    for(let t=0;clumps.length<nClumps&&t<nClumps*40;t++){
+      const th=rnd(0,6.2832),yv=rnd(-.45,1),r=Math.sqrt(1-yv*yv);
+      const p=V(Math.cos(th)*r,yv,Math.sin(th)*r).multiplyScalar(rnd(.5,.8));
+      if(clumps.some(c=>c.p.distanceTo(p)<.34))continue;
+      clumps.push({p,r:rnd(.36,.52)*(nClumps<8?1.25:1),tint:[rnd(.93,1.05),rnd(.97,1.04),rnd(.85,1.02)]});
+    }
+    // pernadas: agrupa os tufos pelo ângulo em volta do tronco
+    const nl=Math.min(clumps.length,3+((rng()*3)|0)),base=V(rnd(-.04,.04),BASE_Y,rnd(-.04,.04)),a0=rnd(0,6.28);
+    const limbs=[...Array(nl)].map((_,i)=>{const th=a0+i/nl*Math.PI*2+rnd(-.3,.3);return V(Math.cos(th)*rnd(.28,.42),rnd(-.4,-.15),Math.sin(th)*rnd(.28,.42));});
+    tube(V(0,-1.6,0),base,.06,.05);
+    for(const l of limbs)tube(base,l,.045,.026);
+    for(const c of clumps){
+      const l=limbs.reduce((m,x)=>x.distanceTo(c.p)<m.distanceTo(c.p)?x:m);
+      const mid=l.clone().lerp(c.p,.55).add(V(0,.06,0));
+      tube(l,mid,.025,.015);tube(mid,c.p.clone().lerp(mid,.25),.015,.008);
+    }
+    // cartões de folhas em volta de cada tufo, virados para fora do tufo e da copa
+    for(const c of clumps)for(let i=0;i<perClump;i++){
+      const d=V(rnd(-1,1),rnd(-.5,1),rnd(-1,1)).normalize();
+      const ctr=c.p.clone().addScaledVector(d,c.r*rnd(.25,.85));
+      const n=d.clone().multiplyScalar(.6).addScaledVector(c.p.clone().normalize(),.4).add(V(rnd(-.3,.3),rnd(0,.4),rnd(-.3,.3))).normalize();
       const t1=V(0,1,0).cross(n);if(t1.lengthSq()<1e-3)t1.set(1,0,0);t1.normalize();
       const t2=n.clone().cross(t1).normalize(),ang=rnd(0,6.28);
       const a=t1.clone().multiplyScalar(Math.cos(ang)).add(t2.clone().multiplyScalar(Math.sin(ang))),b=n.clone().cross(a);
-      const h=cardSize*rnd(.8,1.25)/2,cell=(rng()*4)|0,u0=(cell%2)*.5,v0=(cell>>1)*.5;
-      const corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-      const vs=corners.map(([p,q])=>c.clone().addScaledVector(a,p*h).addScaledVector(b,q*h));
+      const h=cardSize*rnd(.8,1.2)/2,cell=(rng()*4)|0,u0=(cell%2)*.5,v0=(cell>>1)*.5,corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
+      const vs=corners.map(([p,q])=>ctr.clone().addScaledVector(a,p*h).addScaledVector(b,q*h));
       for(const k of [0,1,2,0,2,3]){
         const v=vs[k],[p,q]=corners[k];P.push(v.x,v.y,v.z);
-        const nn=v.clone().normalize().multiplyScalar(.8).addScaledVector(n,.2).normalize();N.push(nn.x,nn.y,nn.z);
+        // normal = mistura da esfera do tufo com a da copa (luz macia, sem cara de cartão)
+        const nn=v.clone().sub(c.p).normalize().multiplyScalar(.55).addScaledVector(v.clone().normalize(),.45).normalize();N.push(nn.x,nn.y,nn.z);
         U.push(u0+.004+.492*(p+1)/2,v0+.004+.492*(q+1)/2);
-        const occ=clamp(.3+.5*v.length()+.28*(v.y+1)/2,.3,1.08);C.push(occ,occ*1.01,occ*.97);
+        // sombra interna: miolo do tufo e parte de baixo da copa mais escuros; topo pega sol
+        const inner=clamp(v.distanceTo(c.p)/c.r,0,1),occ=clamp((.42+.4*inner)*(.62+.45*(v.y+1)/2),.24,1.08);
+        C.push(occ*c.tint[0],occ*c.tint[1],occ*c.tint[2]);
       }
     }
     seed=keep;
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
-    return g;
+    const bg=new T.BufferGeometry();
+    bg.setAttribute('position',new T.Float32BufferAttribute(BP,3));bg.setAttribute('normal',new T.Float32BufferAttribute(BN,3));
+    bg.setAttribute('uv',new T.Float32BufferAttribute(BU,2));
+    return [g,bg];
   }
-  // três portes (pequena, média, grande): cartões de ~1,4 a 2,4 m, folhas com 8 a 12 cm
+  // três portes (pequena, média, grande); folhas com 8 a 12 cm
   const lite=HQ?1:.6;
   const classes=[
-    {max:2.5,cards:Math.round(44*lite),size:.78},
-    {max:5,cards:Math.round(92*lite),size:.56},
-    {max:99,cards:Math.round(190*lite),size:.4},
+    {max:2.5,clumps:6,per:Math.round(9*lite),size:.62},
+    {max:5,clumps:10,per:Math.round(11*lite),size:.46},
+    {max:99,clumps:17,per:Math.round(13*lite),size:.33},
   ];
-  const trunkMat=std(0x6b5644,{map:planks,normalMap:planksN,roughness:.95});
-  const coreGeo=new T.IcosahedronGeometry(.66,1);
-  {const cc=[];for(let i=0;i<coreGeo.attributes.position.count;i++)cc.push(.34,.36,.33);coreGeo.setAttribute('color',new T.Float32BufferAttribute(cc,3));}
-  const coreMat=std(0xffffff,{vertexColors:true,roughness:.95});
+  const barkD=tex('japanese_zelkova_bark-Diffuse.webp'),barkN=tex('japanese_zelkova_bark-nor_gl.webp',1,false);
+  barkD.repeat.set(1,1);
+  const trunkMat=std(0xc2b4a2,{map:barkD,normalMap:barkN,roughness:.95});
   // rotor do cata-vento: 14 pás em roda virada para o sul (o leme aponta para o norte), girando com o vento
   {
     const [wx,wz]=WINDMILL.c,hy=groundY(wx,wz)+WINDMILL.h+.2;
@@ -494,26 +527,31 @@ function createModel(host){
   {
     const [wx,wz]=WINDMILL.c;
     const trees=siteData.trees.filter(([x,z])=>Math.hypot(x-wx,z-wz)>2.2);
-    const meshes=classes.map((k,i)=>[0,1].map(v=>new T.InstancedMesh(crownTemplate(k.cards,k.size,500+i*31+v*7),leafMat,trees.length)));
-    const counts=classes.map(()=>[0,0]);
-    const cores=new T.InstancedMesh(coreGeo,coreMat,trees.length);
-    const trunks=new T.InstancedMesh(new T.CylinderGeometry(.55,.85,1,7).translate(0,.5,0),trunkMat,trees.length);
+    const tpl=classes.map((k,i)=>[0,1,2].map(v=>treeTemplate(k.clumps,k.per,k.size,500+i*31+v*7)));
+    const meshes=tpl.map(r=>r.map(([g])=>new T.InstancedMesh(g,leafMat,trees.length)));
+    const branches=tpl.map(r=>r.map(([,bg])=>new T.InstancedMesh(bg,trunkMat,trees.length)));
+    const counts=classes.map(()=>[0,0,0]);
+    const trunks=new T.InstancedMesh(new T.CylinderGeometry(.6,.85,1,7).translate(0,.5,0),trunkMat,trees.length);
     const o=new T.Object3D(),c=new T.Color();let ti=0;
     for(const [x,z,r,cr,cg,cb,ring] of trees){
       if(ring&&!HQ)continue; // mata em volta: só no computador
       const y=groundY(x,z),rr=Math.max(1.3,r);
       const h=clamp(rr*1.55+2.6,3.2,17)*rnd(.88,1.14);
-      const ci=classes.findIndex(k=>rr<k.max),vi=rng()<.5?0:1;
-      o.position.set(x,y+h-rr*.72,z);o.rotation.set(rnd(-.08,.08),rnd(0,6.28),rnd(-.08,.08));o.scale.set(rr,rr*rnd(.7,.88),rr);o.updateMatrix();
-      const m=meshes[ci][vi],n=counts[ci][vi]++;
-      m.setMatrixAt(n,o.matrix);cores.setMatrixAt(ti,o.matrix);
+      const ci=classes.findIndex(k=>rr<k.max),vi=(rng()*3)|0;
+      const sy=rr*rnd(.72,.9),cy=y+h-rr*.72;
+      o.position.set(x,cy,z);o.rotation.set(rnd(-.06,.06),rnd(0,6.28),rnd(-.06,.06));o.scale.set(rr,sy,rr);o.updateMatrix();
+      const n=counts[ci][vi]++;
+      meshes[ci][vi].setMatrixAt(n,o.matrix);branches[ci][vi].setMatrixAt(n,o.matrix);
+      // cor da copa vem da foto do drone, mas sem o verde "neon": tons de cerrado, oliva e acinzentados
       c.setRGB(cr/255,cg/255,cb/255,T.SRGBColorSpace);
-      const hsl={};c.getHSL(hsl);c.setHSL(hsl.h+rnd(-.02,.02),clamp(hsl.s*1.15,0,.75),clamp(hsl.l*2.1+.05,.16,.6));
-      m.setColorAt(n,c);cores.setColorAt(ti,c);
-      o.position.set(x,y-.1,z);o.rotation.set(0,0,0);const tr=.12+rr*.035;o.scale.set(tr,h-rr*.9,tr);o.updateMatrix();trunks.setMatrixAt(ti++,o.matrix);
+      const hsl={};c.getHSL(hsl);c.setHSL(hsl.h+rnd(-.025,.02),clamp(hsl.s*rnd(.62,.82),.12,.46),clamp(hsl.l*1.85+.05,.17,.5));
+      meshes[ci][vi].setColorAt(n,c);
+      // tronco até onde as pernadas começam (base da copa)
+      const top=cy+BASE_Y*sy;o.position.set(x,y-.1,z);o.rotation.set(0,0,0);const tr=.08+rr*.026;o.scale.set(tr,Math.max(.5,top-y+.1),tr);o.updateMatrix();trunks.setMatrixAt(ti++,o.matrix);
     }
-    meshes.flat().forEach((m,i)=>{m.count=counts[i>>1][i&1];m.castShadow=m.receiveShadow=true;m.instanceColor.needsUpdate=true;scene.add(m);});
-    cores.count=trunks.count=ti;cores.castShadow=cores.receiveShadow=trunks.castShadow=true;scene.add(cores,trunks);
+    meshes.flat().forEach((m,i)=>{m.count=counts[(i/3)|0][i%3];m.castShadow=m.receiveShadow=true;m.instanceColor.needsUpdate=true;scene.add(m);});
+    branches.flat().forEach((m,i)=>{m.count=counts[(i/3)|0][i%3];m.castShadow=true;m.receiveShadow=true;scene.add(m);});
+    trunks.count=ti;trunks.castShadow=trunks.receiveShadow=true;scene.add(trunks);
   }
 
   // ---------- cerca viva de 3 m no perímetro (esconde a cerca de arame farpado) ----------
@@ -556,7 +594,7 @@ function createModel(host){
     const g=new T.BufferGeometry();
     g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
     g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
-    const hedge=new T.Mesh(g,foliageMat(0x6f9a5c,false));hedge.castShadow=hedge.receiveShadow=true;scene.add(hedge);
+    const hedge=new T.Mesh(g,foliageMat(0x6b8758,false));hedge.castShadow=hedge.receiveShadow=true;scene.add(hedge);
     const core=new T.Mesh(mergeGeometries(coreParts),std(0x22381c,{roughness:1}));core.castShadow=core.receiveShadow=true;scene.add(core);
     const pm=new T.InstancedMesh(new T.CylinderGeometry(.06,.07,1.7,6).translate(0,.85,0),M.post,posts.length);
     const o=new T.Object3D();posts.forEach(([x,y,z],i)=>{o.position.set(x,y-.05,z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});scene.add(pm);

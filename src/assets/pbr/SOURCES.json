@@ -414,5 +414,21 @@
   "source": "E:/Claude/biblioteca/ambientcg/materiais/Grass004 (2K, reduzida)",
   "license": "CC0",
   "page": "https://ambientcg.com/view?id=Grass004"
+ },
+ {
+  "asset": "japanese_zelkova_bark",
+  "map": "Diffuse",
+  "file": "japanese_zelkova_bark-Diffuse.webp",
+  "source": "Poly Haven (2K, reduzida a 512)",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/japanese_zelkova_bark"
+ },
+ {
+  "asset": "japanese_zelkova_bark",
+  "map": "nor_gl",
+  "file": "japanese_zelkova_bark-nor_gl.webp",
+  "source": "Poly Haven (2K, reduzida a 512)",
+  "license": "CC0",
+  "page": "https://polyhaven.com/a/japanese_zelkova_bark"
  }
 ]
