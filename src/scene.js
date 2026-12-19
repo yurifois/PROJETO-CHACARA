@@ -301,13 +301,13 @@ function createModel(host){
   function triplanar(color,map,nmap,size,props={}){
     const m=new T.MeshStandardMaterial({color,roughness:.85});
     const u={triMap:{value:map},triNor:{value:nmap},triScale:{value:1/size},triNs:{value:props.ns??.8},triAvg:{value:props.avg||0},triC:{value:props.c??.5},triStain:{value:props.stain||0},triStainCol:{value:new T.Color(props.stainCol??0xada99f)},
-      triOrtho:{value:props.ortho||0},triOTex:{value:orthoTex},triORect:{value:new T.Vector4(OX,OZ,OW,OD)}};
-    delete props.ortho;delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
+      triOrtho:{value:props.ortho||0},triGrime:{value:props.grime||0},triSlope:{value:new T.Vector4(SLOPE.top,SLOPE.bottom,LOT.z0,LOT.z1)},triOTex:{value:orthoTex},triORect:{value:new T.Vector4(OX,OZ,OW,OD)}};
+    delete props.ortho;delete props.grime;delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,u);
       sh.vertexShader='varying vec3 vWPos;varying vec3 vWNor;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
         '#include <worldpos_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.)).xyz;vWNor=normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain,triOrtho;uniform vec3 triStainCol;uniform sampler2D triOTex;uniform vec4 triORect;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
+      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain,triOrtho,triGrime;uniform vec4 triSlope;uniform vec3 triStainCol;uniform sampler2D triOTex;uniform vec4 triORect;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
           vec3 tN=normalize(vWNor);vec3 bl=pow(abs(tN),vec3(4.));bl/=bl.x+bl.y+bl.z;vec3 tp=vWPos*triScale;
           vec4 tc=texture2D(triMap,tp.zy)*bl.x+texture2D(triMap,tp.xz)*bl.y+texture2D(triMap,tp.xy)*bl.z;
@@ -320,6 +320,15 @@ function createModel(host){
             float t=nHash(floor(vWPos.xz*vec2(4.,3.)+floor(vWPos.y*3.)));
             diffuseColor.rgb*=(.9+.2*t);
             diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*triStainCol,clamp(m*.75+st*.25,0.,1.)*triStain);}
+          if(triGrime>0.){
+            // parede de verdade: barra suja de respingo de chuva e terra vermelha perto do chão, escorridos irregulares
+            float gy=vWPos.y-(triSlope.x+(triSlope.y-triSlope.x)*(vWPos.z-triSlope.z)/(triSlope.w-triSlope.z));
+            float n=nFbm(vec2(vWPos.x+vWPos.z,vWPos.y*.6)*1.7);
+            float splash=1.-smoothstep(.15,.55+.35*n,gy);
+            float streak=smoothstep(.6,.95,nVal(vec2((vWPos.x+vWPos.z)*5.,vWPos.y*.35)))*(1.-smoothstep(.3,2.6,gy))*.5;
+            vec3 dirt=diffuseColor.rgb*vec3(.72,.6,.5);
+            diffuseColor.rgb=mix(diffuseColor.rgb,dirt,clamp(splash*.8+streak,0.,1.)*triGrime);
+            diffuseColor.rgb*=.96+.08*nFbm(vWPos.xy*.8+vWPos.zy*.8);}
           if(triOrtho>0.){
             // foto real do drone vista de cima (ortofoto): cor, manchas e remendos verdadeiros do telhado/piso;
             // a textura em metros continua dando o relevo fino (ondas da telha, juntas)
@@ -374,7 +383,7 @@ function createModel(host){
   const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.3,transparent:true,opacity:.78});
   const placaMat=std(0xffffff,{map:tex('placa_fenix.png'),roughness:.6});placaMat.map.wrapS=placaMat.map.wrapT=T.ClampToEdgeWrapping;placaMat.map.flipY=false;
   const MATS={
-    telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85,ortho:.85}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7,ortho:.85}),
+    telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85,ortho:.85,ns:1.5}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7,ortho:.85,ns:1.5}),
     zinco_ferrugem:tri(T_FIBRO,0xc9bfb6,{roughness:.85,stain:.9,stainCol:0xe0a080,ortho:.85}),zinco_azul:tri(T_ZINC,0x7aa0d4,{roughness:.5,metalness:.35}),
     zinco_claro:tri(T_ZINC,0xffffff,{roughness:.45,metalness:.4}),fibrocimento:tri(T_FIBRO,0xffffff,{roughness:.9,ortho:.8}),
     madeira:tri(T_WOOD,0x9c7a56,{c:.8}),tabuas:tri(T_WOOD,0x8b6a49,{c:.8}),esteio:tri(T_WOOD,0x6b4e36,{c:.8}),porta:tri(T_WOOD,0x5e3f2a,{c:.8}),
@@ -382,9 +391,9 @@ function createModel(host){
     concreto:tri(T_GRAVEL,0xb9b5ac),embasamento:tri(T_GRAVEL,0x9a9488),piso:tri(T_FLOOR,0xc4bcae,{roughness:.9,c:.35}),
     deck_piscina:tri(T_FLOOR,0xe6c9a4,{roughness:.88,c:.7,ns:1.2}),pedra_goias:tri(T_FLOOR,0xd2b690,{roughness:.9,ns:1.1,c:.5}),
     piso_ceramico:tri(T_SQUARE,0xa4503a,{roughness:.6,c:.3}),
-    reboco_white:tri(T_PLASTER,0xf3f0e8,{roughness:.92,ns:.5,c:.18}),reboco_beige:tri(T_PLASTER,0xe8d8ba,{roughness:.92,ns:.5,c:.18}),
-    reboco_mint:tri(T_PLASTER,0xd4e8d4,{roughness:.92,ns:.5,c:.18}),reboco_olive:tri(T_PLASTER,0xa6a87c,{roughness:.92,ns:.5,c:.18}),
-    reboco_brick:tri(T_PLASTER,0xc87856,{roughness:.92,ns:.5,c:.18}),tijolo:tri(T_PLASTER,0xc0683f,{roughness:.9,ns:.7,c:.3}),
+    reboco_white:tri(T_PLASTER,0xf3f0e8,{roughness:.92,ns:.5,c:.18,grime:1}),reboco_beige:tri(T_PLASTER,0xe8d8ba,{roughness:.92,ns:.5,c:.18,grime:1}),
+    reboco_mint:tri(T_PLASTER,0xd4e8d4,{roughness:.92,ns:.5,c:.18,grime:1}),reboco_olive:tri(T_PLASTER,0xa6a87c,{roughness:.92,ns:.5,c:.18,grime:1}),
+    reboco_brick:tri(T_PLASTER,0xc87856,{roughness:.92,ns:.5,c:.18,grime:1}),tijolo:tri(T_PLASTER,0xc0683f,{roughness:.9,ns:.7,c:.3,grime:.7}),
     chamine:tri(T_PLASTER,0xb3603c,{roughness:.9}),terra_vermelha:tri(T_SOIL,0xf0e4dc,{roughness:.97,ns:1.3}),
     caixilho:std(0xf2efe8,{roughness:.45}),forro:std(0xd9d3c7,{roughness:.95,side:T.DoubleSide}),
     ferro:std(0x2b2e30,{roughness:.45,metalness:.75}),portao_verde:std(0x2f6b3d,{roughness:.45,metalness:.5}),

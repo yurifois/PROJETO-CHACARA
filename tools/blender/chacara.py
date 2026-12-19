@@ -320,6 +320,76 @@ def mesh_from_tris(name, tris, mat, parent, y0, thick=.06):
     return o
 
 
+def cap_line(name, p0, p1, mat, parent, y0, pitch, half=.15):
+    """Cumeeira/espigão: perfil em V invertido de telha capa sobre a linha do cume (pontos locais x, y, z)."""
+    a, b = Vector(p0), Vector(p1)
+    d = b - a
+    hz = Vector((d.x, 0, d.z))
+    if hz.length < 1e-4:
+        return
+    n = Vector((-hz.z, 0, hz.x)).normalized() * half
+    up, dn = .07, -half * pitch * .9 + .02
+    A, B = a + Vector((0, up, 0)), b + Vector((0, up, 0))
+    tris = []
+    for sg in (1, -1):
+        Ae, Be = a + n * sg + Vector((0, dn, 0)), b + n * sg + Vector((0, dn, 0))
+        tris += [(tuple(A), tuple(Ae), tuple(Be)), (tuple(A), tuple(Be), tuple(B))]
+    mesh_from_tris(name, tris, mat, parent, y0, .04)
+
+
+def roof_trim(g, s, w, d, tris, rise, swap, Ln, S):
+    """Volume do telhado: testeira (tábua branca na borda do beiral) e cumeeira/espigões em telha capa."""
+    y_eave = s["h"] + .15
+    kind, pitch = s["roof"], s["pitch"]
+    hw, hd = Ln / 2, S / 2
+    pt = (lambda a, y, c: (c, y, a)) if swap else (lambda a, y, c: (a, y, c))
+    fh, ft = .2, .035
+    edges = []   # (centro ao longo, centro através, comprimento, ao longo do eixo?)
+    if kind in ("gable", "hip"):
+        edges += [(0, hd, Ln, True), (0, -hd, Ln, True)]
+    if kind == "hip":
+        edges += [(hw, 0, S, False), (-hw, 0, S, False)]
+    if kind == "shed":
+        edges += [(0, hd, Ln, True)]
+    for a, c, L, along in edges:
+        x, _, z = pt(a, 0, c)
+        lx = (L if along else ft) if not swap else (ft if along else L)
+        lz = (ft if along else L) if not swap else (L if along else ft)
+        x += (0 if lx > ft * 2 else (ft / 2 if x > 0 else -ft / 2))
+        z += (0 if lz > ft * 2 else (ft / 2 if z > 0 else -ft / 2))
+        lbox(g, "testeira", lx, fh, lz, M["frame"], x, y_eave - fh / 2 + .1, z, bevel=.004)
+    mat = M[s["roofMat"]]
+    if kind == "gable":
+        cap_line("cumeeira", pt(-hw, rise, 0), pt(hw, rise, 0), mat, g, y_eave, pitch)
+    elif kind == "hip":
+        r = max(0, hw - hd)
+        if r > .05:
+            cap_line("cumeeira", pt(-r, rise, 0), pt(r, rise, 0), mat, g, y_eave, pitch)
+        for sa in (1, -1):
+            for sc in (1, -1):
+                cap_line("espigao", pt(sa * r, rise, 0), pt(sa * hw, 0, sc * hd), mat, g, y_eave, pitch * .7, .12)
+
+
+def sash(parent, w, h, along_x, x, y, z, side):
+    """Caixilho da janela: montante no meio e travessa no terço de cima (janela de correr com bandeira)."""
+    o = side * .045
+    if along_x:
+        lbox(parent, "caixilho", .05, h, .03, M["frame"], x, y, z + o, bevel=0)
+        lbox(parent, "caixilho", w, .05, .03, M["frame"], x, y + h / 6, z + o, bevel=0)
+    else:
+        lbox(parent, "caixilho", .03, h, .05, M["frame"], x + o, y, z, bevel=0)
+        lbox(parent, "caixilho", .03, .05, w, M["frame"], x + o, y + h / 6, z, bevel=0)
+
+
+def sill(parent, w, along_x, x, y, z, side):
+    """Peitoril de granito/concreto saindo da parede, embaixo da janela."""
+    dep = .13
+    if along_x:
+        lbox(parent, "peitoril", w + .22, .05, dep, M["concrete"], x, y, z + side * dep / 2, bevel=.008)
+    else:
+        lbox(parent, "peitoril", dep, .05, w + .22, M["concrete"], x + side * dep / 2, y, z, bevel=.008)
+
+
 def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
     long = w >= d
     ln, depth = (w, d) if long else (d, w)
@@ -339,6 +409,10 @@ def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
             px2, pz2 = (px, pz + side * .02) if long else (px + side * .02, pz)
             pane = M["shutter"] if style == "wood" else M["glass"]
             lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else pane, px2, yy, pz2, bevel=.003)
+            if not is_door:
+                sill(parent, ww, long, px, yy - hh / 2 - .1, pz, side)
+                if style != "wood":
+                    sash(parent, ww, hh, long, px, yy, pz, side)
 
 
 def custom_openings(g, s, ww, dd):
@@ -368,6 +442,10 @@ def custom_openings(g, s, ww, dd):
         pane = M["shutter"] if o.get("style", s.get("winStyle")) == "wood" else M["glass"]
         lbox(g, "porta" if k == "d" else "janela", .06 if ax == "x" else w_, h_, w_ if ax == "x" else .06,
              M["door"] if k == "d" else pane, px2, y, pz2, bevel=.003)
+        if k != "d":
+            sill(g, w_, ax != "x", fx, y - h_ / 2 - .1, fz, sg)
+            if pane is not M["shutter"]:
+                sash(g, w_, h_, ax != "x", fx, y, fz, sg)
         if o.get("awning"):
             dep, aw = o["awning"], o.get("aw", w_ + .5)
             cx_, cz_ = pos(dep / 2)
@@ -484,6 +562,8 @@ def planta(g, P):
                 box("porta", a0 + .05, a1 - .05, 0, y1 - .05, M["door"], 0, .04)
             else:
                 box("vidro", a0 + .05, a1 - .05, y0 + .05, y1 - .05, M["glass"], 0, .02)
+                if k == "w":
+                    box("peitoril", a0 - .1, a1 + .1, y0 - .1, y0 - .05, M["concrete"], -wl.get("in", 1) * (t / 2 + .06), .13)
                 if k == "w":   # travessa e montante do caixilho
                     box("caixilho", (a0 + a1) / 2 - .025, (a0 + a1) / 2 + .025, y0, y1, M["frame"], 0, .05)
                     box("caixilho", a0, a1, (y0 + y1) / 2 - .02, (y0 + y1) / 2 + .02, M["frame"], 0, .05)
@@ -578,8 +658,14 @@ def building(s):
         custom_openings(g, s, ww, dd)
     axis = s.get("axis") or ("x" if w >= d else "z")
     tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
-    mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .07)
+    mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .1)
     mesh_from_tris("forro", tris, M["soffit"], g, s["h"] + .04, 0)
+    small = s["id"].startswith("casinhola") or "tools" in s["id"] or "coop" in s["id"]
+    if not s.get("open") and s["roofMat"] in ("tile", "fadedtile", "fibro"):
+        roof_trim(g, s, w, d, tris, rise, swap, Ln, S)
+    if not s.get("open") and not s.get("plan") and not small and s.get("wall") != "glass":
+        # calçada de concreto de 90 cm em volta da casa (protege a parede da água do beiral)
+        lbox(g, "calcada", ww + 1.8, .3, dd + 1.8, M["paving"], 0, .02, 0, bevel=.02)
     if s["roof"] == "gable" and not s.get("open"):
         for sg in (-1, 1):
             a = ww / 2 if not swap else ww / 2
