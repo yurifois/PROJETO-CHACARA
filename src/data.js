@@ -139,9 +139,10 @@ const PALMS=[[-69.1,-50.9],[-68.9,-45.3],[-69.2,-40.2],[-69.1,-32.8],[-38.75,-52
   [-35.9,-89.9],[-33,-90.3],[-29.9,-89.8],[-26.9,-90.1],[-24,-89.6],[-63.6,-24.6],[-58.6,-26.4],[-49.2,-25.5],
   [-46.6,-27.6],[-54.4,-31.8],[-41.6,-50.5],[-40,-44.2],[-67.2,-26.3],[-27.5,-4.1]];
 
-const CARS=[{c:[-14.5,9.6],rot:157,color:0x8f979c,tipo:'suv'}, // carro na frente da casa 2: lado leste, fora do muro do quintal, perto do telheiro (foto 0601)
-  {c:[-48.6,-64.8],rot:90,color:0xe9eaea,tipo:'hatch'},{c:[-4.4,-16.5],rot:0,color:0x2b2f36,tipo:'sedan'},{c:[-30.8,-1.8],rot:30,color:0xa9b1b6,tipo:'picape'},{c:[62,56.5],rot:0,color:0x8a2a24,tipo:'hatch'}];
-const PEOPLE=[[-17.8,13.6],[-18.8,14.2],[-53.5,-43.8],[-46.5,-38.2],[-38.5,-62.5],[-105.6,-10.2],[1.5,-9.5],[-20.5,8.5],[57,55],[66,27.3],[92,33],[-12,-29.5]];
+const CARS=[{c:[-14.5,9.6],rot:157,modelo:'cruze'}, // carro na frente da casa 2: lado leste, fora do muro do quintal, perto do telheiro (foto 0601)
+  {c:[-48.6,-64.8],rot:90,modelo:'punto'},{c:[-4.4,-16.5],rot:0,modelo:'logan'},{c:[-30.8,-1.8],rot:30,modelo:'amarok'},{c:[43.2,55.4],rot:0,modelo:'fusca'}];
+const PEOPLE=[ // x, z, modelo (modelo/vida), para onde olha em graus
+  [-17.8,13.6,'Male_Adult_09',0],[-18.8,14.2,'Female_Adult_08',0],[-53.5,-43.8,'Sports_Male_01',120],[-46.5,-38.2,'Female_Party_02',250],[-38.5,-62.5,'Female_Adult_01',200],[-105.6,-10.2,'Gardener_Male_01',90],[1.5,-9.5,'Male_Child_01',150],[-20.5,8.5,'Female_Child_01',160],[57,55,'Male_Adult_14',30],[66,27.3,'Wood_Male_01',60],[92,33,'Male_Adult_16',110],[-12,-29.5,'Male_Adult_01',300]];
 
 const LABELS=[
   {n:'1',t:'Casa 1',p:[-53,-57],h:6.5},
