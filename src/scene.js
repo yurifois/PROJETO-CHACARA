@@ -98,12 +98,12 @@ function createModel(host){
     dir.y=golden?82:235;
     sun.position.copy(sun.target.position).add(dir);
     sun.color.set(golden?'#ffc98f':'#fff3e2');sun.intensity=golden?2.7:3.2;
-    hemi.intensity=golden?.95:1.35;hemi.color.set(golden?'#ffd9b6':'#dfe9f2');
+    hemi.intensity=golden?1.25:1.35;hemi.color.set(golden?'#ffd9b6':'#dfe9f2');
     const sky=golden?'#dcc3a6':'#c3d0dc';scene.fog.color.set(sky);
     if(scene.background.isColor)scene.background.set(sky);
     // o sol da foto do céu fica em u≈0,6 da imagem equiretangular; gira o céu para ele ficar atrás da luz
     skyRot.y=Math.atan2(dir.z,dir.x)+.6*2*Math.PI-Math.PI;
-    scene.backgroundIntensity=golden?.72:1;scene.environmentIntensity=golden?.55:.75;
+    scene.backgroundIntensity=golden?.72:1;scene.environmentIntensity=golden?.7:.75;
     renderer.toneMappingExposure=golden?.95:1.0;
     renderer.shadowMap.needsUpdate=true;refresh();
   }
@@ -312,9 +312,9 @@ function createModel(host){
     delete props.ortho;delete props.grime;delete props.avg;delete props.c;delete props.ns;delete props.stain;delete props.stainCol;Object.assign(m,props);
     m.onBeforeCompile=sh=>{
       Object.assign(sh.uniforms,u);
-      sh.vertexShader='varying vec3 vWPos;varying vec3 vWNor;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
-        '#include <worldpos_vertex>\nvWPos=(modelMatrix*vec4(transformed,1.)).xyz;vWNor=normalize(mat3(modelMatrix)*objectNormal);');
-      sh.fragmentShader='uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain,triOrtho,triGrime;uniform vec4 triSlope;uniform vec3 triStainCol;uniform sampler2D triOTex;uniform vec4 triORect;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
+      sh.vertexShader='varying vec2 vAlt;varying vec3 vWPos;varying vec3 vWNor;\n'+sh.vertexShader.replace('#include <worldpos_vertex>',
+        '#include <worldpos_vertex>\nvAlt=uv*8.;vWPos=(modelMatrix*vec4(transformed,1.)).xyz;vWNor=normalize(mat3(modelMatrix)*objectNormal);');
+      sh.fragmentShader='varying vec2 vAlt;uniform sampler2D triMap,triNor;uniform float triScale,triNs,triAvg,triC,triStain,triOrtho,triGrime;uniform vec4 triSlope;uniform vec3 triStainCol;uniform sampler2D triOTex;uniform vec4 triORect;varying vec3 vWPos;varying vec3 vWNor;\n'+NOISE+sh.fragmentShader
         .replace('#include <map_fragment>',`#include <map_fragment>
           vec3 tN=normalize(vWNor);vec3 bl=pow(abs(tN),vec3(4.));bl/=bl.x+bl.y+bl.z;vec3 tp=vWPos*triScale;
           vec4 tc=texture2D(triMap,tp.zy)*bl.x+texture2D(triMap,tp.xz)*bl.y+texture2D(triMap,tp.xy)*bl.z;
@@ -329,13 +329,20 @@ function createModel(host){
             diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*triStainCol,clamp(m*.75+st*.25,0.,1.)*triStain);}
           if(triGrime>0.){
             // parede de verdade: barra suja de respingo de chuva e terra vermelha perto do chão, escorridos irregulares
-            float gy=vWPos.y-(triSlope.x+(triSlope.y-triSlope.x)*(vWPos.z-triSlope.z)/(triSlope.w-triSlope.z));
-            float n=nFbm(vec2(vWPos.x+vWPos.z,vWPos.y*.6)*1.7);
-            float splash=1.-smoothstep(.15,.55+.35*n,gy);
-            float streak=smoothstep(.6,.95,nVal(vec2((vWPos.x+vWPos.z)*5.,vWPos.y*.35)))*(1.-smoothstep(.3,2.6,gy))*.5;
-            vec3 dirt=diffuseColor.rgb*vec3(.72,.6,.5);
-            diffuseColor.rgb=mix(diffuseColor.rgb,dirt,clamp(splash*.8+streak,0.,1.)*triGrime);
-            diffuseColor.rgb*=.96+.08*nFbm(vWPos.xy*.8+vWPos.zy*.8);}
+            // vAlt = altura acima do piso e distância do beiral, em metros (vem do modelo); muros soltos usam o relevo
+            float gy=vAlt.x>.0?vAlt.x:vWPos.y-(triSlope.x+(triSlope.y-triSlope.x)*(vWPos.z-triSlope.z)/(triSlope.w-triSlope.z));
+            float be=vAlt.x>.0?vAlt.y:9.,al=vWPos.x+vWPos.z;
+            float n=nFbm(vec2(al,vWPos.y*.6)*1.7),n2=nFbm(vec2(al*4.,vWPos.y*3.));
+            // respingo de terra vermelha: denso no pé, pintado em cima
+            float splash=(1.-smoothstep(.02,.22+.4*n,gy))*.85+(1.-smoothstep(.1,.9,gy))*smoothstep(.55,.75,n2)*.4;
+            diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.86,.55,.36),clamp(splash,0.,1.)*triGrime);
+            // escorridos finos de mofo que descem do beiral, e mancha larga de umidade
+            float fio=smoothstep(.62,.95,nVal(vec2(al*9.,vWPos.y*.25)))*smoothstep(.35,.7,nFbm(vec2(al*.7,3.)))*(1.-smoothstep(.2,2.2,be));
+            float umi=smoothstep(.5,.8,nFbm(vec2(al*.5+9.,vWPos.y*.5)))*.35;
+            diffuseColor.rgb*=1.-clamp(fio*.45+umi*.35,0.,1.)*triGrime*vec3(.75,.72,.8);
+            // sombra macia embaixo do beiral
+            diffuseColor.rgb*=mix(1.,.72+.28*smoothstep(.0,.7,be),step(.0001,vAlt.x));
+            diffuseColor.rgb*=.93+.14*nFbm(vWPos.xy*.8+vWPos.zy*.8);}
           if(triOrtho>0.){
             // foto real do drone vista de cima (ortofoto): cor, manchas e remendos verdadeiros do telhado/piso;
             // a textura em metros continua dando o relevo fino (ondas da telha, juntas)
@@ -355,7 +362,7 @@ function createModel(host){
            vec3 wn=normalize(wx*bl.x+wy*bl.y+wz*bl.z);
            normal=normalize((viewMatrix*vec4(wn,0.)).xyz);}`);
     };
-    m.customProgramCacheKey=()=>'tri2';
+    m.customProgramCacheKey=()=>'tri3';
     return m;
   }
   const PBR=(n,size)=>[tex(n+'-Diffuse.webp'),tex(n+'-nor_gl.webp',1,false),size];
@@ -366,6 +373,7 @@ function createModel(host){
   const T_GRAVEL=[tex('gravel_concrete-Diffuse.webp'),tex('gravel_concrete-nor_gl.webp',1,false),2.12];
   const T_SOIL=[soilD,soilN,2.0];
   const T_WOOD=[planks,planksN,1.0],T_ZINC=[zinc,zincN,1.12],T_FIBRO=[fibroMap,fibroN,2.0];
+  const T_BRICK=[tex('red_brick-Diffuse.webp'),tex('red_brick-nor_gl.webp',1,false),2.0],T_GOIAS=[tex('pedra_goias-Diffuse.webp'),tex('pedra_goias-nor_gl.webp',1,false),3.2];
   const LUM=new Map([[T_PLASTER[0],.115],[T_FLOOR[0],.107],[T_SQUARE[0],.124],[T_GRAVEL[0],.24],[T_WOOD[0],.139]]);
   const tri=(t,color,props={})=>triplanar(color,t[0],t[1],t[2],{avg:LUM.get(t[0])||0,...props});
   // caustica na pintura/azulejo da piscina e ondas na água (como no Vereda)
@@ -387,7 +395,7 @@ function createModel(host){
            +vec2(cos(dot(p,vec2(7.3,-4.1))+t*2.7),cos(dot(p,vec2(3.5,8.2))-t*2.1))*.033
            +vec2(cos(dot(p,vec2(12.3,6.6))-t*3.4),cos(dot(p,vec2(6.1,-11.2))+t*3.1))*.014;
      normal=normalize(normal+mat3(viewMatrix)*vec3(s.x,0.,s.y));}`);};
-  const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.3,transparent:true,opacity:.78});
+  const glassMat=new T.MeshPhysicalMaterial({color:0x2a3a40,roughness:.06,metalness:.1,clearcoat:1,envMapIntensity:1.5,transparent:true,opacity:.42});
   const placaMat=std(0xffffff,{map:tex('placa_fenix.png'),roughness:.6});placaMat.map.wrapS=placaMat.map.wrapT=T.ClampToEdgeWrapping;placaMat.map.flipY=false;
   const MATS={
     telha:tri(T_TILE,0xe6d4c8,{roughness:.8,stain:.85,ortho:.85,ns:1.5}),telha_desbotada:tri(T_TILE,0xf2ddd2,{roughness:.82,stain:.7,ortho:.85,ns:1.5}),
@@ -396,18 +404,20 @@ function createModel(host){
     madeira:tri(T_WOOD,0x9c7a56,{c:.8}),tabuas:tri(T_WOOD,0x8b6a49,{c:.8}),esteio:tri(T_WOOD,0x6b4e36,{c:.8}),porta:tri(T_WOOD,0x5e3f2a,{c:.8}),
     parede_madeira:tri(T_WOOD,0x6e4c36,{c:.8}),veneziana:tri(T_WOOD,0x5a4230,{c:.8}),
     concreto:tri(T_GRAVEL,0xb9b5ac),embasamento:tri(T_GRAVEL,0x9a9488),piso:tri(T_FLOOR,0xc4bcae,{roughness:.9,c:.35}),
-    deck_piscina:tri(T_FLOOR,0xe6c9a4,{roughness:.88,c:.7,ns:1.2}),pedra_goias:tri(T_FLOOR,0xd2b690,{roughness:.9,ns:1.1,c:.5}),
+    deck_piscina:tri(T_FLOOR,0xe6c9a4,{roughness:.88,c:.7,ns:1.2}),pedra_goias:tri(T_GOIAS,0xffffff,{roughness:.88,ns:1.1}),
     piso_ceramico:tri(T_SQUARE,0xa4503a,{roughness:.6,c:.3}),
-    reboco_white:tri(T_PLASTER,0xf3f0e8,{roughness:.92,ns:.5,c:.18,grime:1}),reboco_beige:tri(T_PLASTER,0xe8d8ba,{roughness:.92,ns:.5,c:.18,grime:1}),
-    reboco_mint:tri(T_PLASTER,0xd4e8d4,{roughness:.92,ns:.5,c:.18,grime:1}),reboco_olive:tri(T_PLASTER,0xa6a87c,{roughness:.92,ns:.5,c:.18,grime:1}),
-    reboco_brick:tri(T_PLASTER,0xc87856,{roughness:.92,ns:.5,c:.18,grime:1}),tijolo:tri(T_PLASTER,0xc0683f,{roughness:.9,ns:.7,c:.3,grime:.7}),
-    chamine:tri(T_PLASTER,0xb3603c,{roughness:.9}),terra_vermelha:tri(T_SOIL,0xf0e4dc,{roughness:.97,ns:1.3}),
+    reboco_white:tri(T_PLASTER,0xf3f0e8,{roughness:.92,ns:.55,c:.24,grime:1}),reboco_beige:tri(T_PLASTER,0xe8d8ba,{roughness:.92,ns:.55,c:.24,grime:1}),
+    reboco_mint:tri(T_PLASTER,0xd4e8d4,{roughness:.92,ns:.55,c:.24,grime:1}),reboco_olive:tri(T_PLASTER,0xa6a87c,{roughness:.92,ns:.55,c:.24,grime:1}),
+    reboco_brick:tri(T_PLASTER,0xc87856,{roughness:.92,ns:.55,c:.24,grime:1}),tijolo:tri(T_BRICK,new T.Color(1.75,1.32,1.05),{roughness:.9,ns:1,grime:.55}),
+    chamine:tri(T_BRICK,new T.Color(1.25,.95,.9),{roughness:.9}),terra_vermelha:tri(T_SOIL,0xf0e4dc,{roughness:.97,ns:1.3}),
+    interior:std(0x15181a,{roughness:1}),cortina:std(0xe4dccb,{roughness:.95}),granito:tri(T_GRAVEL,0x8d8781,{roughness:.6,c:.6}),
+    aluminio_escuro:std(0x2b2724,{roughness:.38,metalness:.6}),
     caixilho:std(0xf2efe8,{roughness:.45}),forro:std(0xd9d3c7,{roughness:.95,side:T.DoubleSide}),
     ferro:std(0x2b2e30,{roughness:.45,metalness:.75}),portao_verde:std(0x2f6b3d,{roughness:.45,metalness:.5}),
     trelica:std(0x8f9496,{roughness:.4,metalness:.8}),tela:std(0x9da3a0,{roughness:.5,metalness:.6,transparent:true,opacity:.35,side:T.DoubleSide,depthWrite:false}),
     caixa_dagua:std(0xeef0ee,{roughness:.4}),tanque_azul:std(0x2f6fb5,{roughness:.4}),lona_azul:std(0x4d6f8e,{roughness:.72}),
     sombrite:std(0x26292b,{roughness:.95,side:T.DoubleSide}),plastico_estufa:std(0xe9e6da,{roughness:.45,transparent:true,opacity:.86,side:T.DoubleSide,depthWrite:false,emissive:0x1c1b16}),
-    vidro:glassMat,vidro_varanda:glassMat,agua:waterMat,azulejo_piscina:poolTileMat,placa_fenix:placaMat,
+    vidro:glassMat,vidro_varanda:new T.MeshPhysicalMaterial({color:0x8fa8a4,roughness:.04,clearcoat:1,envMapIntensity:1.8,transparent:true,opacity:.3}),agua:waterMat,azulejo_piscina:poolTileMat,placa_fenix:placaMat,
     inox:std(0xd8dcdf,{roughness:.18,metalness:1}),borda_piscina:std(0xb8e6ef,{roughness:.3}),
   };
   const solids=[],cutParts=[];
@@ -425,14 +435,14 @@ function createModel(host){
         const name=(o.material.name||o.name).replace(/\.\d+$/,'');
         o.material=MATS[name]||std(o.material.color||0xcccccc);
         o.castShadow=!['agua','tela','plastico_estufa'].includes(name);o.receiveShadow=true;
-        if(name==='agua')o.renderOrder=3;
+        if(name==='agua')o.renderOrder=3;if(name.startsWith('vidro'))o.renderOrder=2;
       });
       scene.add(g.scene);solids.push(g.scene);g.scene.updateMatrixWorld(true);temPiso=true;filaPiso.forEach(f=>f());renderer.shadowMap.needsUpdate=true;refresh();ok();
     },undefined,e=>{console.error('modelo das construções',e);ok();});
   });
 
   // ---------- vegetação: folhas reais em cartões com transparência ----------
-  const windU={value:0};
+  const windU={value:0};let arvoresPerto=()=>{};
   const leafTex=tex('folhas.webp');leafTex.wrapS=leafTex.wrapT=T.ClampToEdgeWrapping;
   function foliageMat(color=0xffffff,sway=true){
     const m=new T.MeshStandardMaterial({color,map:leafTex,alphaTest:.42,side:T.DoubleSide,vertexColors:true,roughness:.82,metalness:0});
@@ -455,84 +465,48 @@ function createModel(host){
     return m;
   }
   const leafMat=foliageMat();
-  // Árvore de verdade em vez de "bola": o tronco abre em 3 a 5 pernadas, cada pernada em galhos, e em cada ponta
-  // de galho um tufo de folhas separado. A copa fica irregular, com vãos por onde passa o céu, e os galhos aparecem
-  // por baixo. Espaço normalizado da copa: centro na origem, raio 1 (a instância estica para o raio real).
-  const BASE_Y=-.78;
-  function treeTemplate(nClumps,perClump,cardSize,sd){
+  // Árvores escaneadas de verdade (Poly Haven, CC0), preparadas por tools/blender/arvores.py: tronco e galhos em malha
+  // reduzida e, em cada ramo, dois cartões cruzados com a foto de um ramo da própria árvore (atlas copas.webp).
+  // Tudo em altura 1; perto da câmera entra a versão completa, longe a leve.
+  const copaTex=tex('copas.webp');copaTex.wrapS=copaTex.wrapT=T.ClampToEdgeWrapping;
+  const lerB64=(t,K)=>new K(Uint8Array.from(atob(t),c=>c.charCodeAt(0)).buffer);
+  function galhosGeo(q){
+    const v=lerB64(q.v,Int16Array),n=lerB64(q.n,Int8Array),t=lerB64(q.t,Uint16Array),P=new Float32Array(v.length),N=new Float32Array(v.length),U=new Float32Array(v.length/3*2);
+    for(let i=0;i<v.length;i++){P[i]=v[i]/16000;N[i]=n[i]/127;}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(P,3));g.setAttribute('normal',new T.BufferAttribute(N,3));
+    g.setAttribute('uv',new T.BufferAttribute(U,2));g.setIndex(new T.BufferAttribute(t,1));return g;
+  }
+  function copaGeo(k,row,frac,cresce,sd,dens=1){
     const keep=seed;seed=sd;
-    const P=[],N=[],U=[],C=[],BP=[],BN=[],BU=[];
-    // tubo de galho (7 lados, afinando) entre dois pontos
-    const tube=(a,b,r0,r1)=>{
-      const ax=b.clone().sub(a),L=ax.length();ax.normalize();
-      const t1=Math.abs(ax.y)<.95?V(0,1,0).cross(ax).normalize():V(1,0,0);const t2=ax.clone().cross(t1);
-      const ring=(p,r)=>[0,1,2,3,4,5,6,7].map(i=>{const th=i/7*Math.PI*2;const n=t1.clone().multiplyScalar(Math.cos(th)).addScaledVector(t2,Math.sin(th));return [p.clone().addScaledVector(n,r),n,i/7];});
-      const A=ring(a,r0),B=ring(b,r1);
-      for(let i=0;i<7;i++)for(const [R,k] of [[A,i],[B,i+1],[B,i],[A,i],[A,i+1],[B,i+1]]){
-        const [p,n,u]=R[k];BP.push(p.x,p.y,p.z);BN.push(n.x,n.y,n.z);BU.push(u*.5,(R===A?0:L)*.9);}
-    };
-    // tufos: pontos na casca de cima e dos lados da copa, nunca embaixo
-    const clumps=[];
-    for(let t=0;clumps.length<nClumps&&t<nClumps*40;t++){
-      const th=rnd(0,6.2832),yv=rnd(-.45,1),r=Math.sqrt(1-yv*yv);
-      const p=V(Math.cos(th)*r,yv,Math.sin(th)*r).multiplyScalar(rnd(.5,.8));
-      if(clumps.some(c=>c.p.distanceTo(p)<.34))continue;
-      clumps.push({p,r:rnd(.36,.52)*(nClumps<8?1.25:1),tint:[rnd(.93,1.05),rnd(.97,1.04),rnd(.85,1.02)]});
-    }
-    // pernadas: agrupa os tufos pelo ângulo em volta do tronco
-    const nl=Math.min(clumps.length,3+((rng()*3)|0)),base=V(0,BASE_Y,0),a0=rnd(0,6.28);
-    const limbs=[...Array(nl)].map((_,i)=>{const th=a0+i/nl*Math.PI*2+rnd(-.3,.3);return V(Math.cos(th)*rnd(.28,.42),rnd(-.4,-.15),Math.sin(th)*rnd(.28,.42));});
-    tube(V(0,BASE_Y-.05,0),V(0,BASE_Y+.03,0),.052,.044);
-    for(const l of limbs)tube(base,l,.042,.026);
-    for(const c of clumps){
-      const l=limbs.reduce((m,x)=>x.distanceTo(c.p)<m.distanceTo(c.p)?x:m);
-      const mid=l.clone().lerp(c.p,.55).add(V(0,.06,0));
-      tube(l,mid,.025,.015);tube(mid,c.p.clone().lerp(mid,.25),.015,.008);
-    }
-    // cartões de folhas em volta de cada tufo, virados para fora do tufo e da copa
-    for(const c of clumps)for(let i=0;i<perClump;i++){
-      const d=V(rnd(-1,1),rnd(-.5,1),rnd(-1,1)).normalize();
-      const ctr=c.p.clone().addScaledVector(d,c.r*rnd(.25,.85));
-      const n=d.clone().multiplyScalar(.6).addScaledVector(c.p.clone().normalize(),.4).add(V(rnd(-.3,.3),rnd(0,.4),rnd(-.3,.3))).normalize();
-      const t1=V(0,1,0).cross(n);if(t1.lengthSq()<1e-3)t1.set(1,0,0);t1.normalize();
-      const t2=n.clone().cross(t1).normalize(),ang=rnd(0,6.28);
-      const a=t1.clone().multiplyScalar(Math.cos(ang)).add(t2.clone().multiplyScalar(Math.sin(ang))),b=n.clone().cross(a);
-      const h=cardSize*rnd(.8,1.2)/2,cell=(rng()*4)|0,u0=(cell%2)*.5,v0=(cell>>1)*.5,corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-      const vs=corners.map(([p,q])=>ctr.clone().addScaledVector(a,p*h).addScaledVector(b,q*h));
-      for(const k of [0,1,2,0,2,3]){
-        const v=vs[k],[p,q]=corners[k];P.push(v.x,v.y,v.z);
-        // normal = mistura da esfera do tufo com a da copa (luz macia, sem cara de cartão)
-        const nn=v.clone().sub(c.p).normalize().multiplyScalar(.55).addScaledVector(v.clone().normalize(),.45).normalize();N.push(nn.x,nn.y,nn.z);
-        U.push(u0+.004+.492*(p+1)/2,v0+.004+.492*(q+1)/2);
-        // sombra interna: miolo do tufo e parte de baixo da copa mais escuros; topo pega sol
-        const inner=clamp(v.distanceTo(c.p)/c.r,0,1),occ=clamp((.42+.4*inner)*(.62+.45*(v.y+1)/2),.24,1.08);
-        C.push(occ*c.tint[0],occ*c.tint[1],occ*c.tint[2]);
+    const q=lerB64(k.cards,Int16Array),n=Math.round(k.nc*frac),P=[],N=[],U=[],C=[],I=[];
+    const r3=(i,j)=>V(q[i*12+j]/16000,q[i*12+j+1]/16000,q[i*12+j+2]/16000),meio=V(0,(k.base+k.topo)/2,0),ry=(k.topo-k.base)/2;
+    for(let j=0;j<n*dens;j++){
+      const i=j%n,p=r3(i,0),up=r3(i,3),nn=r3(i,6),hu=q[i*12+9]/16000,hr=q[i*12+10]/16000,hn=q[i*12+11]/16000,rt=up.clone().cross(nn).normalize();
+      const h=Math.max(hu,hr,hn)*1.12*cresce*1.12,rel=V(p.x/k.raio,(p.y-meio.y)/ry,p.z/k.raio),fora=clamp(rel.length(),0,1.1);
+      if(dens>1)p.addScaledVector(rt,rnd(-.6,.6)*hr).addScaledVector(up,rnd(-.6,.6)*hu).addScaledVector(nn,rnd(-.6,.6)*hr);
+      const tom=rnd(.92,1.08),quente=rnd(.96,1.05);
+      for(const lado of [rt,nn]){
+        const cell=(rng()*4)|0,fx=rng()<.5?1:-1,u0=cell*.25,v0=1-(row+1)/3,b0=P.length/3;
+        // ramo levemente torto, para o cartão não parecer uma placa
+        const t=lado.clone().applyAxisAngle(up,rnd(-.35,.35)),w=up.clone().applyAxisAngle(t,rnd(-.3,.3));
+        for(const [x,y] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+          const v=p.clone().addScaledVector(t,x*h).addScaledVector(w,y*h);P.push(v.x,v.y,v.z);
+          const c=v.clone().sub(meio);c.x/=k.raio;c.y/=ry;c.z/=k.raio;
+          const m=v.clone().sub(p).normalize().multiplyScalar(.5).addScaledVector(c.normalize(),.7).normalize();N.push(m.x,m.y,m.z);
+          U.push(u0+.002+.246*(x*fx+1)/2,v0+.003+.327*(y+1)/2);
+          // miolo e barriga da copa na sombra; topo e pontas no sol
+          const o=clamp((.56+.5*fora*fora)*(.8+.26*clamp((v.y-k.base)/(k.topo-k.base),0,1)),.42,1.12)*tom;C.push(o*quente,o,o*.97);
+        }
+        I.push(b0,b0+1,b0+2,b0,b0+2,b0+3);
       }
     }
     seed=keep;
     const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
-    g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
-    const bg=new T.BufferGeometry();
-    bg.setAttribute('position',new T.Float32BufferAttribute(BP,3));bg.setAttribute('normal',new T.Float32BufferAttribute(BN,3));
-    bg.setAttribute('uv',new T.Float32BufferAttribute(BU,2));
-    return [g,bg];
+    for(const [nm,a,z] of [['position',P,3],['normal',N,3],['uv',U,2],['color',C,3]])g.setAttribute(nm,new T.Float32BufferAttribute(a,z));
+    g.setIndex(I);return g;
   }
-  // três portes (pequena, média, grande); folhas com 8 a 12 cm
-  const lite=HQ?1:.6;
-  const classes=[
-    {max:2.5,clumps:6,per:Math.round(9*lite),size:.62},
-    {max:5,clumps:10,per:Math.round(11*lite),size:.46},
-    {max:99,clumps:17,per:Math.round(13*lite),size:.33},
-  ];
   const barkD=tex('japanese_zelkova_bark-Diffuse.webp'),barkN=tex('japanese_zelkova_bark-nor_gl.webp',1,false);
   barkD.repeat.set(1,1);
-  const trunkMat=std(0xb9ab99,{map:barkD,normalMap:barkN,normalScale:new T.Vector2(1.4,1.4),roughness:.95});
-  // casca em escala real: o comprimento em metros vem do tamanho de cada tronco ou galho
-  trunkMat.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <uv_vertex>',`#include <uv_vertex>
-    #ifdef USE_INSTANCING
-      {float sy=length(instanceMatrix[1].xyz);vMapUv.y*=sy*.75;vNormalMapUv.y*=sy*.75;}
-    #endif`);};
   // rotor do cata-vento: 14 pás em roda virada para o sul (o leme aponta para o norte), girando com o vento
   {
     const [wx,wz]=WINDMILL.c,hy=groundY(wx,wz)+WINDMILL.h+.2;
@@ -549,41 +523,66 @@ function createModel(host){
     const hub=new T.Mesh(new T.CylinderGeometry(.16,.16,.3,12).rotateX(Math.PI/2),bladeMat);windRotor.add(hub);
     scene.add(windRotor);
   }
-  // tronco: raiz alargada com sapopemas, leve torção e afinando até a forquilha (raio 1 no topo)
-  function trunkGeo(){const g=new T.CylinderGeometry(1,1,1,12,10).translate(0,.5,0),p=g.attributes.position;
-    for(let i=0;i<p.count;i++){const y=p.getY(i),a=Math.atan2(p.getZ(i),p.getX(i)),f=Math.exp(-y*13);
-      const q=1+.32*(1-y)+f*(.55+.35*Math.sin(a*4+1.3))+.05*Math.sin(a*3+y*9)*(1-y),b=Math.sin(y*Math.PI)*.35;
-      const rd=Math.hypot(p.getX(i),p.getZ(i))||1;p.setX(i,p.getX(i)/rd*q+b);p.setZ(i,p.getZ(i)/rd*q-b*.6*Math.sin(y*6));}
-    g.computeVertexNormals();return g;}
   {
     const [wx,wz]=WINDMILL.c;
+    const o=new T.Object3D(),c=new T.Color();
     const trees=siteData.trees.filter(([x,z])=>Math.hypot(x-wx,z-wz)>2.2);
-    const tpl=classes.map((k,i)=>[0,1,2].map(v=>treeTemplate(k.clumps,k.per,k.size,500+i*31+v*7)));
-    const meshes=tpl.map(r=>r.map(([g])=>new T.InstancedMesh(g,leafMat,trees.length)));
-    const branches=tpl.map(r=>r.map(([,bg])=>new T.InstancedMesh(bg,trunkMat,trees.length)));
-    const counts=classes.map(()=>[0,0,0]);
-    const trunks=new T.InstancedMesh(trunkGeo(),trunkMat,trees.length);
-    const o=new T.Object3D(),c=new T.Color();let ti=0;
+    // casca por projeção no espaço da árvore, em metros: sem esticar nos galhos
+    const cascaMat=std(0xb9ab99,{roughness:.95});
+    cascaMat.onBeforeCompile=sh=>{sh.uniforms.bD={value:barkD};sh.uniforms.bN={value:barkN};
+      sh.vertexShader='varying vec3 vB;varying vec3 vBn;varying float vBa;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vB=position*vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz))+instanceMatrix[3].xyz*.37;
+        #endif
+        vBn=normal;vBa=position.y;`);
+      sh.fragmentShader='uniform sampler2D bD,bN;varying vec3 vB;varying vec3 vBn;varying float vBa;\n'+sh.fragmentShader
+        .replace('#include <map_fragment>',`vec3 bw=pow(abs(normalize(vBn)),vec3(3.));bw/=bw.x+bw.y+bw.z;vec3 bp=vB*vec3(1.5,.75,1.5);
+          diffuseColor.rgb*=texture2D(bD,bp.zy).rgb*bw.x+texture2D(bD,bp.xz).rgb*bw.y+texture2D(bD,bp.xy).rgb*bw.z;
+          // pé do tronco com respingo de terra; galhos de dentro da copa na sombra
+          diffuseColor.rgb=mix(diffuseColor.rgb*vec3(1.15,.72,.52),diffuseColor.rgb,smoothstep(.0,.09,vBa));
+          diffuseColor.rgb*=1.-.4*smoothstep(.35,.6,vBa);`)
+        .replace('#include <normal_fragment_maps>',`{vec3 bn=texture2D(bN,abs(vBn.x)>abs(vBn.z)?bp.zy:bp.xy).xyz*2.-1.;
+          vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition);normal=normalize(normal+(normalize(q0)*bn.x+normalize(cross(normal,q0))*bn.y)*.55);}`);};
+    const LOD=HQ?[['hi',1,.8,2],['lo',.55,1.25,1]]:[['hi',.7,1.15,1],['lo',.3,1.55,1]],PERTO=HQ?34:16;
+    const flor=(x,z,r)=>r>3.4&&Math.sin(x*.9+z*1.7)>-.1;
+    const copaMat=foliageMat();copaMat.map=copaTex;copaMat.alphaTest=.4;copaMat.color=new T.Color(1.28,1.25,1.2);
+    {const base=copaMat.onBeforeCompile;copaMat.onBeforeCompile=sh=>{base(sh);
+      sh.vertexShader='attribute float aFlor;varying float vFlor;varying vec3 vCopa;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvFlor=aFlor;vCopa=(instanceMatrix*vec4(position,1.)).xyz;');
+      sh.fragmentShader='varying float vFlor;varying vec3 vCopa;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+        if(vFlor>.0){float f=smoothstep(.5,.62,nFbm(vCopa.xz*.8+vCopa.y*.6))*smoothstep(.45,.6,nVal(vMapUv*vec2(150.,110.)))*smoothstep(.62,.9,vColor.g);
+          float l=dot(sampledDiffuseColor.rgb,vec3(.33));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(2.6,1.5,.05)*(.4+l*1.7),f*vFlor);}`);};
+      copaMat.customProgramCacheKey=()=>'copa';}
+    const plantas=ARVORES.map(()=>[]);
+    const pes=ARVORES.map(k=>{const v=lerB64(k.hi.v,Int16Array);let a=0,b=0,n=0;for(let i=0;i<v.length;i+=3)if(v[i+1]<960){a+=v[i];b+=v[i+2];n++;}return [a/n/16000,b/n/16000];});
     for(const [x,z,r,cr,cg,cb,ring] of trees){
       if(ring&&!HQ)continue; // mata em volta: só no computador
-      const y=groundY(x,z),rr=Math.max(1.3,r);
-      const h=clamp(rr*1.55+2.6,3.2,17)*rnd(.88,1.14);
-      const ci=classes.findIndex(k=>rr<k.max),vi=(rng()*3)|0;
-      const sy=rr*rnd(.72,.9),cy=y+h-rr*.72;
-      o.position.set(x,cy,z);o.rotation.set(rnd(-.06,.06),rnd(0,6.28),rnd(-.06,.06));o.scale.set(rr,sy,rr);o.updateMatrix();
-      const n=counts[ci][vi]++;
-      meshes[ci][vi].setMatrixAt(n,o.matrix);branches[ci][vi].setMatrixAt(n,o.matrix);
+      const y=groundY(x,z),rr=Math.max(1.3,r),h=clamp(rr*1.55+2.6,3.2,17)*rnd(.88,1.14);
+      // porte: copa larga e baixa pede a árvore mais aberta; as altas e finas, a de tronco comprido
+      const q=rng(),e=rr>3.2?(q<.5?1:q<.8?2:0):(q<.74?0:q<.9?1:2),k=ARVORES[e];
+      o.position.set(x,y-h*(e?.035:.012),z);o.rotation.set(rnd(-.05,.05),rnd(0,6.28),rnd(-.05,.05));
+      const sx=rr/k.raio*rnd(.95,1.12);
+      // o tronco da árvore escaneada não fica no meio da copa: garante o pé sempre do lado de dentro da cerca viva
+      {const [bx,bz]=pes[e],ry=o.rotation.y,ca=Math.cos(ry),sa=Math.sin(ry),px=x+(bx*ca+bz*sa)*sx,pz=z+(bz*ca-bx*sa)*sx,m=1.5+rr*.22;
+        o.position.x+=clamp(px,LOT.x0+m,LOT.x1-m)-px;o.position.z+=clamp(pz,LOT.z0+m,LOT.z1-m)-pz;}
+      o.scale.set(sx,h*(e===2?.92:1),sx);o.updateMatrix();
       // cor da copa vem da foto do drone, mas sem o verde "neon": tons de cerrado, oliva e acinzentados
       c.setRGB(cr/255,cg/255,cb/255,T.SRGBColorSpace);
-      const hsl={};c.getHSL(hsl);c.setHSL(hsl.h+rnd(-.025,.02),clamp(hsl.s*rnd(.62,.82),.12,.46),clamp(hsl.l*1.85+.05,.17,.5));
-      meshes[ci][vi].setColorAt(n,c);
-      // tronco até onde as pernadas começam (base da copa)
-      const tip=V(0,BASE_Y,0).applyMatrix4(o.matrix),pe=V(x,Math.min(y-.12,tip.y-.5),z),dir=tip.clone().sub(pe),tl=dir.length(),tr=rr*.045+.012;
-      o.position.copy(pe);o.quaternion.setFromUnitVectors(V(0,1,0),dir.normalize()).multiply(new T.Quaternion().setFromAxisAngle(V(0,1,0),rnd(0,6.28)));o.scale.set(tr,tl,tr);o.updateMatrix();trunks.setMatrixAt(ti++,o.matrix);
+      const hsl={};c.getHSL(hsl);c.setHSL(hsl.h+rnd(-.03,.02),clamp(hsl.s*rnd(.45,.7),.08,.34),clamp(hsl.l*2.1+.22,.38,.72));
+      plantas[e].push({r:rr*1.15+4,y0:y+h*.3,y1:y+h+1.5,f:flor(x,z,rr)?1:0,x,z,m:o.matrix.clone(),c:c.clone()});
     }
-    meshes.flat().forEach((m,i)=>{m.count=counts[(i/3)|0][i%3];m.castShadow=m.receiveShadow=true;m.instanceColor.needsUpdate=true;scene.add(m);});
-    branches.flat().forEach((m,i)=>{m.count=counts[(i/3)|0][i%3];m.castShadow=true;m.receiveShadow=true;scene.add(m);});
-    trunks.count=ti;trunks.castShadow=trunks.receiveShadow=true;scene.add(trunks);
+    const conj=ARVORES.map((k,e)=>LOD.map(([q,f,g,dn])=>{
+      const n=plantas[e].length,a=new T.InstancedMesh(copaGeo(k,e,f,g,900+e,dn),copaMat,n),b=new T.InstancedMesh(galhosGeo(k[q]),cascaMat,n);
+      for(const m of [a,b]){m.castShadow=m.receiveShadow=true;m.frustumCulled=false;scene.add(m);}
+      a.setColorAt(0,c);a.geometry.setAttribute('aFlor',new T.InstancedBufferAttribute(new Float32Array(n),1));return [a,b];}));
+    let ux=1e9,uz=1e9;
+    arvoresPerto=(px,pz,py,forca)=>{
+      if(!forca&&Math.hypot(px-ux,pz-uz)<1.5)return;ux=px;uz=pz;
+      plantas.forEach((L,e)=>{const n=[0,0];
+        for(const t of L){const dc=Math.hypot(t.x-px,t.z-pz);if(dc<t.r&&py>t.y0&&py<t.y1)continue; // câmera dentro da copa: essa árvore sai da frente
+          const w=dc<PERTO?0:1,i=n[w]++,[a,b]=conj[e][w];a.setMatrixAt(i,t.m);b.setMatrixAt(i,t.m);a.setColorAt(i,t.c);a.geometry.attributes.aFlor.setX(i,t.f);}
+        conj[e].forEach(([a,b],w)=>{a.count=b.count=n[w];a.geometry.attributes.aFlor.needsUpdate=true;a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=a.instanceColor.needsUpdate=true;});});
+    };
+    arvoresPerto(0,0,99,true);
   }
 
   // ---------- cerca viva de 3 m no perímetro (esconde a cerca de arame farpado) ----------
@@ -654,7 +653,7 @@ function createModel(host){
       g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
       const cc=[];for(let i=0;i<P.length/3;i++)cc.push(1,1,1);g.setAttribute('color',new T.Float32BufferAttribute(cc,3));
       return g;})();
-    const frondMat=foliageMat(0xffffff);frondMat.map=frondTex;
+    const frondMat=foliageMat(0xffffff);frondMat.map=frondTex;frondMat.alphaTest=.2;frondMat.color=new T.Color(1.5,1.5,1.25);
     frondMat.customProgramCacheKey=()=>'frond';
     const per=16;
     const fronds=new T.InstancedMesh(frondGeo,frondMat,PALMS.length*per);
@@ -774,7 +773,9 @@ function createModel(host){
     if(HQ){const ao=new GTAOPass(scene,camera,sz.x*pr,sz.y*pr);
       ao.updateGtaoMaterial({radius:1.6,distanceExponent:2,thickness:1.5,scale:1,samples:12,distanceFallOff:1});
       ao.updatePdMaterial({lumaPhi:10,depthPhi:2,normalPhi:3,radius:4,rings:2,samples:12});
-      ao.blendIntensity=.7;composer.addPass(ao);}
+      ao.blendIntensity=.7;
+      // cartões de folha entram inteiros (sem recorte) no passe de normais e viram quadrados escuros: ficam de fora
+      const ov=ao._overrideVisibility;ao._overrideVisibility=function(){ov.call(this);const v=this._visibilityCache;scene.traverse(o=>{if(o.visible&&o.isMesh&&o.material.alphaTest>.1){o.visible=false;v.push(o);}});};composer.addPass(ao);}
     composer.addPass(new OutputPass());composer.addPass(grade);
     fxCam=camera;fxW=sz.x;fxH=sz.y;
   }
@@ -783,7 +784,7 @@ function createModel(host){
   function render(camera,ts=0){
     const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;
     {camera.getWorldDirection(fwd);const p=camera.position,gy=groundY(p.x,p.z),h=p.y-gy;
-     const t=fwd.y<-.05?Math.min(160,h/-fwd.y):40;grass.update(p.x+fwd.x*t,p.z+fwd.z*t,h);}
+     const t=fwd.y<-.05?Math.min(160,h/-fwd.y):40;grass.update(p.x+fwd.x*t,p.z+fwd.z*t,h);arvoresPerto(p.x,p.z,p.y);}
     animate(dt,ts);windU.value=ts/1000;
     if(!composer||fxCam!==camera)setupComposer(camera);
     const sz=renderer.getSize(new T.Vector2());

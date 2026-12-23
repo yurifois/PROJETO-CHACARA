@@ -43,12 +43,12 @@ const CASA2_PLAN={h:2.9,
 const HOUSES=[
   // Casa 1 — casa principal de madeira com barrado de tijolo (fotos 0581, 0603), varanda envidraçada a oeste,
   // lavanderia de tijolo aparente, pergolado e piscina. Detalhes das fotos em docs/fidelidade-casas.md
-  {id:'c1-main',r:[-60,-61.6,-47.2,-50.3],h:3.1,wall:'woodwall',base:{mat:'brickface',h:.9},roof:'hip',roofMat:'fadedtile',pitch:.42},
+  {id:'c1-main',r:[-60,-61.6,-47.2,-50.3],h:3.1,dish:[-4.9,4.5,1.6,2.6],wall:'woodwall',base:{mat:'brickface',h:.9},roof:'hip',roofMat:'fadedtile',pitch:.42},
   {id:'c1-north',r:[-59.8,-67.2,-52.6,-61.4],h:3.0,wall:'woodwall',base:{mat:'brickface',h:.9},roof:'hip',roofMat:'fadedtile',pitch:.42},
   {id:'c1-west',r:[-65.6,-62.8,-60,-53.4],h:2.9,wall:'glass',roof:'hip',roofMat:'tile',pitch:.45},
   {id:'c1-laundry',r:[-42.3,-60.3,-35.8,-55.8],h:2.6,wall:'brickface',roof:'hip',roofMat:'tile',pitch:.5},
   // Casas 3 e 4, lavanderia entre elas, churrasqueira à esquerda da casa 3
-  {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3,
+  {id:'c3',r:[-7.25,-27.2,9.25,-11.8],h:3.0,dish:[2.6,5.3,-3.2,1.2],wall:'beige',roof:'gable',axis:'z',roofMat:'rust',pitch:.3,
     // garagem dentro da casa, na fachada oeste junto à empena sul (fotos DJI_0591 e DJI_0602);
     // paredes em coordenadas locais (x de -8,25 a 8,25; z de -7,7 a 7,7)
     walls:[[-6.5,-7.25,7.8,.7],[-1.2,.7,7.8,5.4],[-7.8,5.4,7.8,7.25]],

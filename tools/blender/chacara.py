@@ -132,6 +132,11 @@ M["redfloor"] = detail("piso_ceramico", "square_tiles", lin("#9c4a35"), .3)     
 M["redsoil"] = K.principled("terra_vermelha", lin("#7d3519"), rough=.95)
 M["stone"] = detail("pedra_goias", "concrete_tiles", lin("#c9b08c"), .45)             # pedra goiás
 M["veranda"] = K.glass("vidro_varanda")
+M["trinco"] = K.principled("inox", lin("#b9bcbe"), rough=.3, metal=1)
+M["interior"] = K.principled("interior", lin("#1a1c1d"), rough=1)
+M["aluminio"] = K.principled("aluminio_escuro", lin("#2a2623"), rough=.4, metal=.6)
+M["cortina"] = K.principled("cortina", lin("#e6dfd0"), rough=.95)
+M["granito"] = detail("granito", "gravel_concrete", lin("#8d8781"), .5)
 M["shutter"] = tmat("veneziana", "brown_planks_03", value=.55)
 
 
@@ -370,27 +375,121 @@ def roof_trim(g, s, w, d, tris, rise, swap, Ln, S):
                 cap_line("espigao", pt(sa * r, rise, 0), pt(sa * hw, 0, sc * hd), mat, g, y_eave, pitch * .7, .12)
 
 
-def sash(parent, w, h, along_x, x, y, z, side):
-    """Caixilho da janela: montante no meio e travessa no terço de cima (janela de correr com bandeira)."""
-    o = side * .045
-    if along_x:
-        lbox(parent, "caixilho", .05, h, .03, M["frame"], x, y, z + o, bevel=0)
-        lbox(parent, "caixilho", w, .05, .03, M["frame"], x, y + h / 6, z + o, bevel=0)
-    else:
-        lbox(parent, "caixilho", .03, h, .05, M["frame"], x + o, y, z, bevel=0)
-        lbox(parent, "caixilho", .03, .05, w, M["frame"], x + o, y + h / 6, z, bevel=0)
+def quadro(F, a0, a1, y0, y1, n0, n1, m, larg, altt=None, base=True):
+    """Moldura de 4 peças; F(nome, a0, a1, y0, y1, n0, n1, mat): a = ao longo da parede, n = para fora dela."""
+    al = altt or larg
+    F("quadro", a0, a0 + larg, y0, y1, n0, n1, m)
+    F("quadro", a1 - larg, a1, y0, y1, n0, n1, m)
+    F("quadro", a0 + larg, a1 - larg, y1 - al, y1, n0, n1, m)
+    if base:
+        F("quadro", a0 + larg, a1 - larg, y0, y0 + al, n0, n1, m)
 
 
-def sill(parent, w, along_x, x, y, z, side):
-    """Peitoril de granito/concreto saindo da parede, embaixo da janela."""
-    dep = .13
-    if along_x:
-        lbox(parent, "peitoril", w + .22, .05, dep, M["concrete"], x, y, z + side * dep / 2, bevel=.008)
-    else:
-        lbox(parent, "peitoril", dep, .05, w + .22, M["concrete"], x + side * dep / 2, y, z, bevel=.008)
+def janela(F, a0, a1, y0, y1, madeira=False, vao=False, basculante=False, escura=False):
+    """Janela completa: guarnição, folhas de correr em dois trilhos (ou venezianas de abrir), vidro e cortina.
+    vao=True: a parede tem o buraco de verdade (casa 2); senão um fundo escuro faz o papel do cômodo."""
+    fr = M["aluminio" if escura else "frame"]     # casa 3: alumínio escuro (fotos 0593, 0602)
+    if not vao:
+        g_ = .035 if escura else .07
+        quadro(F, a0 - g_, a1 + g_, y0 - g_, y1 + g_, 0, .034, fr, g_)
+        F("fundo", a0, a1, y0, y1, -.02, .004, M["interior"])
+    w, h = a1 - a0, y1 - y0
+    if madeira:     # venezianas: duas folhas com palhetas, montantes e travessa
+        n = 2 if w < 1.7 else 4
+        for i in range(n):
+            f0, f1 = a0 + w * i / n + .004, a0 + w * (i + 1) / n - .004
+            quadro(F, f0, f1, y0 + .005, y1 - .005, .008, .04, M["shutter"], .055, .07)
+            ym = y0 + h * .5
+            F("quadro", f0 + .05, f1 - .05, ym - .03, ym + .03, .008, .038, M["shutter"])
+            y = y0 + .085
+            while y < y1 - .09:
+                if abs(y + .018 - ym) > .045:
+                    F("palheta", f0 + .05, f1 - .05, y, y + .034, .008, .03, M["shutter"])
+                y += .05
+        for sg in (-1, 1):
+            F("puxador", (a0 + a1) / 2 + sg * .03 - .008, (a0 + a1) / 2 + sg * .03 + .008, y0 + h * .44, y0 + h * .56, .04, .052, M["iron"])
+        return
+    if basculante:
+        n = max(2, round(h / .17))
+        quadro(F, a0, a1, y0, y1, .0, .03, fr, .03)
+        for i in range(n):
+            q0, q1 = y0 + .03 + (h - .06) * i / n, y0 + .03 + (h - .06) * (i + 1) / n
+            F("vidro", a0 + .03, a1 - .03, q0, q1 - .012, .014, .018, M["glass"])
+            F("quadro", a0 + .03, a1 - .03, q1 - .012, q1, .008, .03, fr)
+        return
+    if not vao:     # cortinas em pregas, abertas para os lados
+        for lado in (0, 1):
+            L = w * (.2 + .13 * rnd(0, 1))
+            k = max(3, int(L / .06))
+            for i in range(k):
+                c = (a0 + L * i / k) if lado == 0 else (a1 - L * (i + 1) / k)
+                F("cortina", c, c + L / k, y0 + .03, y1 - .02, .004, .008 + .004 * (i % 2), M["cortina"])
+    n = 2 if w < 1.7 else 4
+    for i in range(n):
+        tr = .014 if (i in (0, 3) if n == 4 else i == 0) else .03
+        f0, f1 = a0 + w * i / n - (.02 if i else 0), a0 + w * (i + 1) / n + (.02 if i < n - 1 else 0)
+        quadro(F, f0, f1, y0, y1, tr, tr + .015, fr, .042, .05)
+        F("vidro", f0 + .04, f1 - .04, y0 + .045, y1 - .045, tr + .005, tr + .009, M["glass"])
+        if h > .8:
+            F("quadro", f0 + .04, f1 - .04, y0 + h * .66 - .012, y0 + h * .66 + .012, tr + .002, tr + .014, fr)
+    F("fecho", (a0 + a1) / 2 - .012, (a0 + a1) / 2 + .012, y0 + h * .4, y0 + h * .52, .045, .056, M["iron"])
 
 
-def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
+def porta_almofadada(F, a0, a1, y0, y1, vao=False, dois_lados=False):
+    """Porta de madeira com montantes, travessas, almofadas em relevo, maçaneta com espelho e soleira."""
+    if not vao:
+        quadro(F, a0 - .08, a1 + .08, y0, y1 + .08, 0, .036, M["frame"], .08, base=False)
+        F("soleira", a0 - .04, a1 + .04, y0 - .03, y0 + .012, 0, .12, M["granito"])
+    d = M["door"]
+    F("porta", a0, a1, y0 + .012, y1, -.018, .018, d)
+    lados = ((1,), (1, -1))[dois_lados]
+    for sg in lados:
+        def G(nm, x0, x1, q0, q1, n0, n1, m):
+            F(nm, x0, x1, q0, q1, *sorted((sg * n0, sg * n1)), m)
+        m_, H = .1, y1 - y0
+        for x0, x1 in ((a0, a0 + m_), (a1 - m_, a1)):
+            G("montante", x0, x1, y0 + .012, y1, .018, .034, d)
+        niveis = [0, .2 / H, .46, .52, .9, 1]
+        for q0, q1 in ((.012, .2), (H * .44, H * .52), (H - .12, H)):
+            G("travessa", a0 + m_, a1 - m_, y0 + q0, y0 + q1, .018, .034, d)
+        am = (a0 + a1) / 2
+        G("montante", am - .045, am + .045, y0 + .2, y1 - .12, .018, .034, d)
+        for x0, x1 in ((a0 + m_, am - .045), (am + .045, a1 - m_)):
+            for q0, q1 in ((.2, H * .44), (H * .52, H - .12)):
+                G("almofada", x0 + .035, x1 - .035, y0 + q0 + .035, y0 + q1 - .035, .018, .028, d)
+        xm = a1 - .055
+        G("espelho", xm - .018, xm + .018, y0 + .95, y0 + 1.17, .034, .04, M["trinco"])
+        G("macaneta", xm - .125, xm + .01, y0 + 1.09, y0 + 1.11, .06, .078, M["trinco"])
+        G("macaneta", xm - .01, xm + .01, y0 + 1.09, y0 + 1.11, .04, .07, M["trinco"])
+
+
+def condensadora(F, am, ym, w, h):
+    """Unidade externa do ar-condicionado: gabinete, grade redonda com hélice, suporte e tubo."""
+    a0, a1, y0, y1 = am - w / 2, am + w / 2, ym - h / 2, ym + h / 2
+    F("ar_condicionado", a0, a1, y0, y1, .06, .34, M["white"])
+    c, R = a0 + h * .5 + .02, h * .42
+    F("grade_fundo", c - R * .72, c + R * .72, ym - R * .72, ym + R * .72, .34, .343, M["interior"])
+    for i in range(9):
+        t = -1 + 2 * (i + .5) / 9
+        L = R * math.sqrt(max(0, 1 - t * t))
+        F("grade", c - L, c + L, ym + t * R - .006, ym + t * R + .006, .343, .352, M["white"])
+    for i in range(4):
+        x = c + R * (-.6 + .4 * i)
+        F("grade", x - .005, x + .005, ym - R * .85, ym + R * .85, .343, .35, M["iron"])
+    F("tampa", a1 - w * .26, a1 - .015, y0 + .03, y1 - .03, .34, .346, M["white"])
+    for x in (a0 + .1, a1 - .14):
+        F("suporte", x, x + .035, y0 - .035, y0, 0, .36, M["iron"])
+        F("suporte", x, x + .035, y0 - .25, y0, 0, .03, M["iron"])
+    F("tubo", a1 - .08, a1 - .04, .1, y0 + .1, .0, .04, M["white"])
+
+
+def sill(F, a0, a1, y):
+    """Pingadeira de granito embaixo da janela, um pouco mais larga que o vão."""
+    F("peitoril", a0 - .11, a1 + .11, y - .035, y, 0, .085, M["granito"])
+    F("peitoril", a0 - .11, a1 + .11, y - .05, y - .035, .07, .085, M["granito"])
+
+
+def openings(parent, w, d, cx, cz, count=None, doors=1, style=None, lift=0):
     long = w >= d
     ln, depth = (w, d) if long else (d, w)
     n = max(1, count or int(ln / 3.4))
@@ -402,17 +501,20 @@ def openings(parent, w, d, cx, cz, count=None, doors=1, style=None):
             if is_door:
                 left -= 1
             ww, hh, yy = (.95, 2.1, 1.05 + .15) if is_door else (1.25, 1.05, 1.55 + .15)
-            off = depth / 2 + .03
-            px, pz = (cx + t, cz + side * off) if long else (cx + side * off, cz + t)
-            sx, sz = (ww, .06) if long else (.06, ww)
-            lbox(parent, "moldura", sx + .16 if long else .05, hh + .16, .05 if long else sz + .16, M["frame"], px, yy, pz, bevel=.005)
-            px2, pz2 = (px, pz + side * .02) if long else (px + side * .02, pz)
-            pane = M["shutter"] if style == "wood" else M["glass"]
-            lbox(parent, "porta" if is_door else "janela", sx, hh, sz, M["door"] if is_door else pane, px2, yy, pz2, bevel=.003)
-            if not is_door:
-                sill(parent, ww, long, px, yy - hh / 2 - .1, pz, side)
-                if style != "wood":
-                    sash(parent, ww, hh, long, px, yy, pz, side)
+
+            def F(nm, a0, a1, y0, y1, n0, n1, m, side=side):
+                q = side * (depth / 2 + lift + (n0 + n1) / 2)
+                A = (a0 + a1) / 2
+                if long:
+                    lbox(parent, nm, a1 - a0, y1 - y0, n1 - n0, m, cx + A, (y0 + y1) / 2, cz + q, bevel=0)
+                else:
+                    lbox(parent, nm, n1 - n0, y1 - y0, a1 - a0, m, cx + q, (y0 + y1) / 2, cz + A, bevel=0)
+            a0, a1, y0, y1 = t - ww / 2, t + ww / 2, yy - hh / 2, yy + hh / 2
+            if is_door:
+                porta_almofadada(F, a0, a1, y0, y1)
+            else:
+                janela(F, a0, a1, y0, y1, madeira=style == "wood")
+                sill(F, a0, a1, y0 - .07)
 
 
 def custom_openings(g, s, ww, dd):
@@ -432,20 +534,21 @@ def custom_openings(g, s, ww, dd):
 
         def pos(n):
             return (plane + sg * n, a) if ax == "x" else (a, plane + sg * n)
+
+        def F(nm, a0, a1, y0, y1, n0, n1, m):
+            q = plane + sg * ((n0 + n1) / 2 - .012)
+            if ax == "x":
+                lbox(g, nm, n1 - n0, y1 - y0, a1 - a0, m, q, (y0 + y1) / 2, (a0 + a1) / 2, bevel=0)
+            else:
+                lbox(g, nm, a1 - a0, y1 - y0, n1 - n0, m, (a0 + a1) / 2, (y0 + y1) / 2, q, bevel=0)
         if k == "ac":
-            x_, z_ = pos(.17)
-            lbox(g, "ar_condicionado", .32 if ax == "x" else w_, h_, w_ if ax == "x" else .32, M["white"], x_, y, z_, bevel=.02)
+            condensadora(F, a, y, w_, h_)
             continue
-        fx, fz = pos(0)
-        lbox(g, "moldura", .05 if ax == "x" else w_ + .16, h_ + .16, w_ + .16 if ax == "x" else .05, M["frame"], fx, y, fz, bevel=.005)
-        px2, pz2 = pos(.02)
-        pane = M["shutter"] if o.get("style", s.get("winStyle")) == "wood" else M["glass"]
-        lbox(g, "porta" if k == "d" else "janela", .06 if ax == "x" else w_, h_, w_ if ax == "x" else .06,
-             M["door"] if k == "d" else pane, px2, y, pz2, bevel=.003)
-        if k != "d":
-            sill(g, w_, ax != "x", fx, y - h_ / 2 - .1, fz, sg)
-            if pane is not M["shutter"]:
-                sash(g, w_, h_, ax != "x", fx, y, fz, sg)
+        if k == "d":
+            porta_almofadada(F, a - w_ / 2, a + w_ / 2, y - h_ / 2, y + h_ / 2)
+        else:
+            janela(F, a - w_ / 2, a + w_ / 2, y - h_ / 2, y + h_ / 2, madeira=o.get("style", s.get("winStyle")) == "wood", escura=s["id"] == "c3")
+            sill(F, a - w_ / 2, a + w_ / 2, y - h_ / 2 - .07)
         if o.get("awning"):
             dep, aw = o["awning"], o.get("aw", w_ + .5)
             cx_, cz_ = pos(dep / 2)
@@ -466,17 +569,17 @@ def custom_openings(g, s, ww, dd):
 
 def glazed(g, ww, dd, h):
     """Varanda envidraçada: vidro do chão ao forro com montantes e travessa do caixilho."""
-    lbox(g, "mureta", ww, .35, dd, M["brickface"], 0, .15 + .175, 0)
-    lbox(g, "vidro", ww - .1, h - .45, dd - .1, M["veranda"], 0, .5 + (h - .45) / 2, 0, bevel=0)
+    lbox(g, "mureta", ww, .13, dd, M["white"], 0, .15 + .065, 0)
+    lbox(g, "vidro", ww - .1, h - .2, dd - .1, M["veranda"], 0, .28 + (h - .2) / 2, 0, bevel=0)
     for long_, ln, dep in ((True, ww, dd), (False, dd, ww)):
         n = max(2, int(ln / 1.1))
         for sg in (-1, 1):
             for i in range(n + 1):
                 t = -ln / 2 + ln * i / n
                 x, z = (t, sg * dep / 2) if long_ else (sg * dep / 2, t)
-                lbox(g, "montante", .07, h - .35, .07, M["frame"], x, .5 + (h - .35) / 2, z, bevel=.005)
+                lbox(g, "montante", .08, h - .13, .08, M["post"], x, .28 + (h - .13) / 2, z, bevel=.005)
             x, z = (0, sg * dep / 2) if long_ else (sg * dep / 2, 0)
-            lbox(g, "travessa", ln if long_ else .07, .07, .07 if long_ else ln, M["frame"], x, 1.25, z, bevel=.005)
+            lbox(g, "travessa", ln if long_ else .07, .07, .07 if long_ else ln, M["post"], x, 1.15, z, bevel=.005)
 
 
 def porch(g, s, w, d, v):
@@ -558,15 +661,16 @@ def planta(g, P):
             for (b0, b1, c0, c1) in ((a0, a0 + .05, y0, y1), (a1 - .05, a1, y0, y1), (a0, a1, y1 - .05, y1)) + \
                     (((a0, a1, y0, y0 + .05),) if k != "d" else ()):
                 box("batente", b0, b1, c0, c1, M["frame"], 0, t + .02)
+
+            fora = -wl.get("in", 1)
+
+            def F(nm, p0, p1, q0, q1, n0, n1, m):    # n = 0 no meio da espessura da parede
+                box(nm, p0, p1, q0, q1, m, fora * (n0 + n1) / 2, n1 - n0)
             if k == "d":
-                box("porta", a0 + .05, a1 - .05, 0, y1 - .05, M["door"], 0, .04)
+                porta_almofadada(F, a0 + .05, a1 - .05, 0, y1 - .05, vao=True, dois_lados=True)
             else:
-                box("vidro", a0 + .05, a1 - .05, y0 + .05, y1 - .05, M["glass"], 0, .02)
-                if k == "w":
-                    box("peitoril", a0 - .1, a1 + .1, y0 - .1, y0 - .05, M["concrete"], -wl.get("in", 1) * (t / 2 + .06), .13)
-                if k == "w":   # travessa e montante do caixilho
-                    box("caixilho", (a0 + a1) / 2 - .025, (a0 + a1) / 2 + .025, y0, y1, M["frame"], 0, .05)
-                    box("caixilho", a0, a1, (y0 + y1) / 2 - .02, (y0 + y1) / 2 + .02, M["frame"], 0, .05)
+                janela(F, a0 + .05, a1 - .05, y0 + .05, y1 - .05, vao=True, basculante=k == "b")
+                sill(lambda nm, p0, p1, q0, q1, n0, n1, m: F(nm, p0, p1, q0, q1, n0 + t / 2, n1 + t / 2, m), a0, a1, y0)
             if o.get("aw"):   # toldo de concreto sobre a janela, do lado de fora
                 out = -wl["in"]
                 box("toldo", a0 - .25, a1 + .25, y1 + .25, y1 + .31, M["concrete"], out * (t / 2 + o["aw"] / 2), o["aw"])
@@ -574,7 +678,8 @@ def planta(g, P):
         for o in wl.get("ops", []):
             if o["k"] == "ac":
                 out = -wl.get("in", 1)
-                box("ar_condicionado", o["a0"], o["a1"], 1.75, 2.3, M["white"], out * (t / 2 + .17), .32)
+                condensadora(lambda nm, p0, p1, q0, q1, n0, n1, m: box(nm, p0, p1, q0, q1, m, out * (t / 2 + (n0 + n1) / 2), n1 - n0),
+                             (o["a0"] + o["a1"]) / 2, 2.02, o["a1"] - o["a0"], .55)
     for x, z in P.get("posts", []):
         lbox(g, "esteio", .14, h, .14, M["post"], x, h / 2 + .15, z)
     for cu in P.get("curtains", []):
@@ -598,9 +703,38 @@ def roof_only(s, g, w, d):
         mesh_from_tris("oitao", [(pts[0], pts[i], pts[i + 1]) for i in range(1, 4)], M[e["mat"]], g, s["h"] + .15, .15)
 
 
+def parabolica(g, x, y, z, ang):
+    """Antena parabólica no telhado (fotos 0581 e 0593): prato, haste do LNB e mastro."""
+    lbox(g, "mastro", .04, .7, .04, M["lattice"], x, y - .3, z, bevel=0)
+    R, nr, na = .36, 4, 20
+    d = Vector((math.cos(ang) * .8, .6, math.sin(ang) * .8)).normalized()
+    u = Vector((-math.sin(ang), 0, math.cos(ang)))
+    v = d.cross(u)
+    c = Vector((x, y + .1, z))
+
+    def p(i, k):
+        q = R * i / nr
+        t = 2 * math.pi * k / na
+        return tuple(c + u * (q * math.cos(t)) + v * (q * math.sin(t)) + d * (.55 * q * q))
+    tr = []
+    for i in range(nr):
+        for k in range(na):
+            a, b, e, f = p(i, k), p(i + 1, k), p(i + 1, k + 1), p(i, k + 1)
+            tr += [(a, b, e), (a, e, f)] if i else [(a, b, e)]
+    mesh_from_tris("antena", tr, M["frame"], g, 0, .012)
+    q = c + d * .36
+    lbox(g, "lnb", .06, .06, .06, M["lattice"], q.x, q.y, q.z, bevel=0)
+    for t in (0, 2.1, 4.2):
+        e0 = Vector(p(nr, int(na * t / 6.28)))
+        for i in range(6):
+            w = e0.lerp(q, (i + .5) / 6)
+            lbox(g, "haste", .012, .045, .012, M["lattice"], w.x, w.y, w.z, bevel=0)
+
+
 def building(s):
     cx, cz, w, d, rot = rect_of(s)
     g = group(cx, cz, rot)
+    g["topo"] = s["h"] + .15
     if s.get("roofOnly"):
         roof_only(s, g, w, d)
         return g
@@ -642,7 +776,7 @@ def building(s):
             lbox(g, "barrado", ww + .05, b["h"], dd + .05, M[b["mat"]], 0, b["h"] / 2 + .15, 0)
         small = s["id"].startswith("casinhola") or "tools" in s["id"] or "coop" in s["id"]
         if not s.get("ops"):
-            openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1), s.get("winStyle"))
+            openings(g, ww, dd, 0, 0, 1 if small else None, 1 if small else s.get("doors", 1), s.get("winStyle"), .026 if s.get("base") else 0)
     else:
         for px, pz in [(-1, -1), (1, -1), (-1, 1), (1, 1)]:
             lbox(g, "esteio", .14, s["h"], .14, M["post"], px * (w / 2 - .3), s["h"] / 2 + .15, pz * (d / 2 - .3))
@@ -656,6 +790,8 @@ def building(s):
             lbox(g, "parede_lado", ww - .02, s["h"], .03, M[mat], 0, s["h"] / 2 + .15, sg * (dd / 2 + .015), bevel=0)
     if s.get("ops"):
         custom_openings(g, s, ww, dd)
+    if s.get("dish"):
+        parabolica(g, *s["dish"])
     axis = s.get("axis") or ("x" if w >= d else "z")
     tris, rise, swap, Ln, S = roof_tris(s["roof"], w, d, axis, s["pitch"])
     mesh_from_tris("telhado_" + s["id"], tris, M[s["roofMat"]], g, s["h"] + .15, .1)
@@ -665,7 +801,10 @@ def building(s):
         roof_trim(g, s, w, d, tris, rise, swap, Ln, S)
     if not s.get("open") and not s.get("plan") and not small and s.get("wall") != "glass":
         # calçada de concreto de 90 cm em volta da casa (protege a parede da água do beiral)
-        lbox(g, "calcada", ww + 1.8, .3, dd + 1.8, M["paving"], 0, .02, 0, bevel=.02)
+        c1 = s["id"].startswith("c1")
+        lbox(g, "calcada", ww + 1.8, .3, dd + 1.8, M["stone" if c1 else "paving"], 0, .02, 0, bevel=.02)
+        if c1:   # rodapé branco embaixo do tijolo e da madeira (fotos 0581, 0603)
+            lbox(g, "rodape", ww + .08, .14, dd + .08, M["white"], 0, .22, 0, bevel=0)
     if s["roof"] == "gable" and not s.get("open"):
         for sg in (-1, 1):
             a = ww / 2 if not swap else ww / 2
@@ -697,11 +836,11 @@ def construcoes():
         g = building(s)
         if s.get("plan") or s["id"].startswith("c2-"):   # telhado da casa 2 vai em separado no GLB (o site tira para mostrar a planta)
             for o in g.children:
-                if o.name.startswith(("telhado", "forro", "oitao", "lona")):
+                if o.name.startswith(("telhado", "forro", "oitao", "lona", "testeira", "cumeeira", "espigao")):
                     o["corte"] = 1
         if cut and s["id"].startswith(str(cut)):
             for o in list(g.children):
-                if o.name.startswith(("telhado", "forro", "oitao", "lona")):
+                if o.name.startswith(("telhado", "forro", "oitao", "lona", "testeira", "cumeeira", "espigao")):
                     bpy.data.objects.remove(o)
     # tanque azul na lavanderia entre as casas 3 e 4; varandas
     for x, z in [(9.0, -25.5), (9.0, -19), (9.0, -12.5), (16, -14.8), (22, -14.8), (28.5, -14.8)]:
@@ -1259,6 +1398,14 @@ if OPTS.get("glb"):
     for ob in list(bpy.data.objects):
         if ob.type == "MESH":
             mw = ob.matrix_world.copy()
+            pai = ob.parent
+            if pai and "topo" in pai:      # UV = altura acima do piso e distância do beiral (÷ 8): sujeira e sombra da parede
+                z0 = pai.matrix_world.translation.z + .15
+                uv = ob.data.uv_layers[0] if ob.data.uv_layers else ob.data.uv_layers.new(name="UVMap")
+                for lp in ob.data.loops:
+                    z = (mw @ ob.data.vertices[lp.vertex_index].co).z - z0
+                    uv.data[lp.index].uv = (min(1, max(.001, z / 8)), 1 - min(1, max(.001, (pai["topo"] - .15 - z) / 8)))
+                ob["alt"] = 1
             ob.parent = None
             ob.matrix_world = mw
     for ob in [o for o in bpy.data.objects if o.type != "MESH"]:
@@ -1283,12 +1430,19 @@ if OPTS.get("glb"):
         for ob in obs:
             ob.select_set(True)
         bpy.context.view_layer.objects.active = obs[0]
+        if nome.startswith(("reboco", "tijolo", "parede_madeira")):   # peças fora das casas (muros, canil): UV zerado
+            for ob in obs:
+                if "alt" not in ob:
+                    uv = ob.data.uv_layers[0] if ob.data.uv_layers else ob.data.uv_layers.new(name="UVMap")
+                    uv.data.foreach_set("uv", [0.0, 1.0] * len(uv.data))
+                ob.data.uv_layers[0].name = "UVMap"
         if len(obs) > 1:
             bpy.ops.object.join()
         ob = bpy.context.view_layer.objects.active
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         ob.name = ob.data.name = re.sub(r"\.\d+$", "", nome)
-        while len(ob.data.uv_layers) and not nome.startswith("placa"):   # só a placa usa UV (a imagem)
+        # só a placa usa UV de imagem; nas paredes o UV leva as alturas (ver acima); o resto vai sem
+        while len(ob.data.uv_layers) and not nome.startswith(("placa", "reboco", "tijolo", "parede_madeira")):
             ob.data.uv_layers.remove(ob.data.uv_layers[0])
         for a in list(ob.data.color_attributes):
             ob.data.color_attributes.remove(a)

@@ -20,7 +20,7 @@ for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(jpg|webp|p
   images[name]=file(dir+name,mime[m[2]]);
 }
 const script='import * as T from "three"; import {EffectComposer,RenderPass,GTAOPass,OutputPass,ShaderPass,GLTFLoader,MeshoptDecoder} from "three-fx";\n'+
-  `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\n`+
+  `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\nconst ARVORES=${read('arvores.json').trim()};\n`+
   ['data.js','scene.js','app.js'].map(read).join('\n');
 const css=read('style.css').replace(/url\('([^']+)'\)/g,(_,name)=>`url('${file(name,'font/ttf')}')`);
 const notices=[lib+'THREE-LICENSE.txt','assets/fonts/Manrope-OFL.txt','assets/fonts/Cormorant-OFL.txt','assets/pbr/SOURCES.json'];

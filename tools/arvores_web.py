@@ -1,75 +1,36 @@
-"""Leva para o site as mesmas árvores da Unreal: posições e copas de tools/unreal/pontos_arvores.py
-(arquivo E:/Claude/chacara-film/unreal/arvores.json) e a mata em volta, fora da ortofoto.
-Cada árvore: [x, z, raio, r, g, b] com a cor da copa tirada da ortofoto; sibipirunas floridas em amarelo.
-A mata em volta ganha um 7º campo = 1 (o site pode pular no celular).
-Uso: python tools/arvores_web.py
+"""Junta as árvores escaneadas (tools/blender/arvores.py) no formato do site:
+src/assets/site/copas.webp (atlas 4 ramos x 3 espécies) e src/arvores.json (galhos e posição dos ramos).
+python tools/arvores_web.py E:/Claude/chacara-film/arvores
 """
-import json, math, random
-from pathlib import Path
+import base64, json, sys
+import numpy as np
 from PIL import Image
-
-RAIZ = Path(__file__).resolve().parents[1]
-SITE = RAIZ / "src/site-data.json"
-ARV = Path("E:/Claude/chacara-film/unreal/arvores.json")
-
-dados = json.loads(SITE.read_text(encoding="utf-8"))
-X0, Z0, WW, HH = dados["geo"]["orthoRect"]
-img = Image.open(RAIZ / "src/assets/site/ortho.jpg").convert("RGB")
-IW, IH = img.size
-px = img.load()
-
-
-def cor(x, z, r):
-    """média da copa na ortofoto (miolo do círculo), para a árvore ter o tom da foto."""
-    cx, cy = (x - X0) / WW * IW, (z - Z0) / HH * IH
-    rp = max(2, r * .6 / WW * IW)
-    soma, n = [0, 0, 0], 0
-    for k in range(24):
-        a, d = k * 2.39996, rp * math.sqrt((k + .5) / 24)
-        u, v = int(cx + d * math.cos(a)), int(cy + d * math.sin(a))
-        if 0 <= u < IW and 0 <= v < IH:
-            p = px[u, v]
-            soma = [s + c for s, c in zip(soma, p)]
-            n += 1
-    return [round(s / n) for s in soma] if n else [52, 68, 46]
-
-
-arvores = []
-for x, z, r, flor in json.loads(ARV.read_text(encoding="utf-8")):
-    c = [196, 170, 52] if flor else cor(x, z, r)
-    arvores.append([round(x, 2), round(z, 2), round(r, 2), *c])
-
-# o site mostra só a chácara: nada de árvore fora da cerca viva (pedido do Yuri, 15/12/2026).
-# Em volta fica só a imagem de satélite. A mata em volta continua só no filme (montar_cena.py).
-import subprocess
-HEDGE = json.loads(subprocess.check_output(["node", "-e",
-    "const s=require('fs').readFileSync(process.argv[1],'utf8');console.log(JSON.stringify(new Function(s+';return HEDGE')()))",
-    str(RAIZ / "src/data.js")]))
-anel = HEDGE["paths"][1] + HEDGE["paths"][0]   # da porteira dos fundos, volta toda, até a outra porteira
-
-
-def dentro(x, z):
-    d = False
-    for (ax, az), (bx, bz) in zip(anel, anel[1:] + anel[:1]):
-        if (az > z) != (bz > z) and x < ax + (z - az) * (bx - ax) / (bz - az):
-            d = not d
-    return d
-
-
-def longe_da_cerca(x, z, folga):
-    for (ax, az), (bx, bz) in zip(anel, anel[1:] + anel[:1]):
-        dx, dz = bx - ax, bz - az
-        t = max(0, min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz or 1)))
-        if math.hypot(x - ax - t * dx, z - az - t * dz) < folga:
-            return False
-    return True
-
-
-antes = len(arvores)
-arvores = [a for a in arvores if dentro(a[0], a[1]) and longe_da_cerca(a[0], a[1], HEDGE["w"] / 2 + .3)]
-n_mata = 0
-print("fora da chácara, tiradas:", antes - len(arvores))
-
-dados["trees"] = arvores
-SITE.write_text(json.dumps(dados, separators=(",", ":")), encoding="utf-8")
-print("arvores", len(arvores) - n_mata, "| mata em volta", n_mata)
+D = sys.argv[1]; ESP = ["tree_small_02", "island_tree_01", "island_tree_02"]; T = 512
+b64 = lambda a: base64.b64encode(a.tobytes()).decode()
+at = Image.new("RGBA", (T * 4, T * 3)); out = []
+ref = np.asarray(Image.open("src/assets/site/folhas.webp").convert("RGBA"), float); ref = ref[ref[..., 3] > 128][:, :3].mean(0)
+for e, n in enumerate(ESP):
+    ims = [np.asarray(Image.open(f"{D}/{n}_ramo{j}.png").convert("RGBA").resize((T, T), Image.LANCZOS), float) for j in range(4)]
+    med = np.concatenate([a[a[..., 3] > 128][:, :3] for a in ims]).mean(0)
+    print(n, "média", med.round(), "referência", ref.round())
+    for j, a in enumerate(ims):
+        a = a.copy(); a[..., :3] = np.clip(a[..., :3] * (ref.mean() / med.mean()), 0, 255)
+        # cor da folha por baixo do transparente: sem halo escuro nas bordas
+        m = a[..., 3] < 8; a[m, :3] = med * (ref.mean() / med.mean())
+        at.paste(Image.fromarray(a.astype(np.uint8)), (j * T, e * T))
+    z = np.load(f"{D}/{n}.npz"); g = np.load(f"{D}/{n}_galhos.npz"); H = float(z["H"])
+    cx, cy = z["centro"][:2]; c = z["card"].copy()
+    swap = lambda v: np.stack([v[:, 0], v[:, 2], -v[:, 1]], 1)      # z para cima -> y para cima
+    P = lambda v: swap(v - [cx, cy, 0]) / H
+    cards = np.concatenate([P(c[:, :3]), swap(c[:, 3:6]), swap(c[:, 6:9]), c[:, 12:15] / H], 1)
+    # embaralha: a versão leve usa só os primeiros
+    cards = cards[np.random.default_rng(3).permutation(len(cards))]
+    k = {"n": n, "raio": float(z["raio"]) / H, "base": float(z["base"]) / H, "topo": float(z["topo"]) / H,
+         "nc": len(cards), "cards": b64((np.clip(cards, -1.9, 1.9) * 16000).astype("<i2"))}
+    for q in ("hi", "lo"):
+        k[q] = {"v": b64((np.clip(P(g[q + "_v"]), -1.9, 1.9) * 16000).astype("<i2")), "n": b64((swap(g[q + "_n"]) * 127).astype("i1")),
+                "t": b64(g[q + "_t"].astype("<u2"))}
+        assert len(g[q + "_v"]) < 65536
+    out.append(k)
+at.save("src/assets/site/copas.webp", quality=86, method=6)
+json.dump(out, open("src/arvores.json", "w"))
