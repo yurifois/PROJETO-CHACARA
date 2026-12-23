@@ -362,7 +362,7 @@ def roof_trim(g, s, w, d, tris, rise, swap, Ln, S):
         lz = (ft if along else L) if not swap else (L if along else ft)
         x += (0 if lx > ft * 2 else (ft / 2 if x > 0 else -ft / 2))
         z += (0 if lz > ft * 2 else (ft / 2 if z > 0 else -ft / 2))
-        lbox(g, "testeira", lx, fh, lz, M["frame"], x, y_eave - fh / 2 + .1, z, bevel=.004)
+        lbox(g, "testeira", lx, fh, lz, M["frame"], x, y_eave - fh / 2 - .005, z, bevel=.004)  # abaixo da telha: a onda aparece na beirada
     mat = M[s["roofMat"]]
     if kind == "gable":
         cap_line("cumeeira", pt(-hw, rise, 0), pt(hw, rise, 0), mat, g, y_eave, pitch)
@@ -823,7 +823,7 @@ def building(s):
             c0, c1 = sd * p.get("c0", .05), sd * p.get("c1", hd - .15)
 
             def q(a, c):
-                y = rise * (1 - abs(c) / hd) + .06
+                y = rise * (1 - abs(c) / hd) + .125   # por cima da onda das telhas
                 return (c, y, a) if swap else (a, y, c)
             a0, a1 = p["from"], p["to"]
             mesh_from_tris("lona", [(q(a0, c0), q(a0, c1), q(a1, c1)), (q(a0, c0), q(a1, c1), q(a1, c0))], M[p["mat"]], g, s["h"] + .15, .02)

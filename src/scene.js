@@ -425,27 +425,133 @@ function createModel(host){
   const raio=new T.Raycaster(),filaPiso=[];let temPiso=false;
   const noPiso=f=>temPiso?f():filaPiso.push(f);
   function piso(x,z){const g=groundY(x,z);raio.set(V(x,g+.9,z),V(0,-1,0));raio.far=.9;const h=raio.intersectObjects(solids,true)[0];return h?Math.max(g,h.point.y):g;}
-  function setCutaway(on){cutParts.forEach(o=>{o.visible=!on;});renderer.shadowMap.needsUpdate=true;refresh();}
+  // ---------- telhados: telha por telha ----------
+  // O modelo traz só a água lisa do telhado. Aqui cada água recebe as telhas de verdade (capa e canal no barro, onda no
+  // fibrocimento e no zinco), com a cor de cada telha lida da ortofoto do drone. De longe volta a água lisa.
+  const TELHA_X=HQ?[-.5,-.42,-.32,-.18,0,.18,.32,.42,.5]:[-.5,-.36,-.16,.16,.36,.5];
+  const ondaX=HQ?[-.5,-.375,-.25,-.125,0,.125,.25,.375,.5]:[-.5,-.25,0,.25,.5];
+  const capa=x=>.008+.074*Math.sqrt(Math.max(0,1-(x/.43)**2)),onda=a=>x=>.006+a*(.5+.5*Math.cos(x*2*Math.PI));
+  // [largura, comprimento, perfil, pontos, degrau, mofo, rugosidade, telhas por chapa]
+  const PERFIL={telha:[.215,.37,capa,TELHA_X,.022,.75,.86,1],telha_desbotada:[.215,.37,capa,TELHA_X,.022,.5,.9,1],
+    zinco_ferrugem:[.177,1.6,onda(.05),ondaX,.012,.55,.9,6],fibrocimento:[.177,1.6,onda(.05),ondaX,.012,.7,.94,6],
+    zinco_azul:[.2,2.4,onda(.03),ondaX,.006,.25,.55,5],zinco_claro:[.2,2.4,onda(.03),ondaX,.006,.2,.5,5]};
+  function telhaGeo(xs,f,deg,esp){
+    const P=[],N=[],A=[],I=[],mx=Math.max(...xs.map(f)),L=xs.length;
+    const nor=x=>{const e=.02,d=(f(Math.min(.5,x+e))-f(Math.max(-.5,x-e)))/(2*e)/esp;return V(-d,0,1).normalize();};
+    for(const [y,z0] of [[0,deg],[1.05,0]])for(const x of xs){const n=nor(x);P.push(x,y,f(x)+z0);N.push(n.x,n.y,n.z);A.push(.5+.5*f(x)/mx);}
+    for(let i=0;i<L-1;i++)I.push(i,i+1,L+i+1,i,L+i+1,L+i);
+    if(HQ){const b=P.length/3;for(const z of [deg,-.004])for(const x of xs){P.push(x,0,f(x)+z);N.push(0,-1,.2);A.push(z>0?.62:.25);}
+      for(let i=0;i<L-1;i++)I.push(b+i,b+L+i+1,b+i+1,b+i,b+L+i,b+L+i+1);}
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
+    g.setAttribute('aSom',new T.Float32BufferAttribute(A,1));g.setIndex(I);return g;
+  }
+  const corOrto=new Promise(ok=>{const im=new Image();im.onerror=()=>ok(null);im.onload=()=>{const w=2000,h=Math.round(w*im.height/im.width),c=document.createElement('canvas');c.width=w;c.height=h;
+    const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,w,h);ok({w,h,d:x.getImageData(0,0,w,h).data});};im.src=assets['ortho.jpg'];});
+  const cobrir=[],aguas=[];let cortado=false;
+  function telhaMat(mofo,rug,metal){
+    const m=new T.MeshStandardMaterial({color:0xffffff,roughness:rug,metalness:metal,side:T.DoubleSide});
+    m.onBeforeCompile=sh=>{sh.uniforms.tDet={value:T_PLASTER[0]};sh.uniforms.uMofo={value:mofo};
+      sh.vertexShader='attribute float aSom;attribute vec3 iCorte;varying float vSom,vCorte;varying vec2 vTl;varying vec3 vTw;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+        vSom=aSom;vTl=position.xy;vCorte=dot(iCorte,vec3(position.xy,1.));vTw=(instanceMatrix*vec4(position,1.)).xyz;`);
+      sh.fragmentShader='uniform sampler2D tDet;uniform float uMofo;varying float vSom,vCorte;varying vec2 vTl;varying vec3 vTw;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`if(vCorte<0.)discard;
+        #include <map_fragment>
+        vec2 du=vec2(vTw.x+vTw.z*.6,vTw.z-vTw.x*.6+vTw.y);
+        float dt=dot(texture2D(tDet,du*.9).rgb,vec3(.2126,.7152,.0722))/.115;
+        diffuseColor.rgb*=mix(1.,clamp(dt,.4,1.7),.55);
+        // mofo escuro: manchas largas, mais forte no canal e na ponta de baixo da telha (fotos 0593 e 0595)
+        float mf=smoothstep(.42,.72,nFbm(du*.55))*.6+smoothstep(.5,.8,nFbm(du*5.))*.55;
+        mf*=mix(1.15,.55,vSom)+.35*(1.-smoothstep(.0,.3,vTl.y));
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.3,.27,.25)+vec3(.006,.006,.004),clamp(mf*uMofo,0.,.85));
+        // canal na sombra e sombra da telha de cima
+        diffuseColor.rgb*=vSom*mix(.45,1.,1.-smoothstep(.88,1.,vTl.y));`);};
+    m.customProgramCacheKey=()=>'telha';return m;
+  }
+  function telhar(orto){
+    const px=(x,z)=>{if(!orto)return null;const i=(clamp(Math.floor((x-OX)/OW*orto.w),0,orto.w-1)+clamp(Math.floor((z-OZ)/OD*orto.h),0,orto.h-1)*orto.w)*4,d=orto.d;return [d[i],d[i+1],d[i+2]];};
+    const serve=(c,barro)=>c&&(!barro||c[0]>c[2]*1.06)&&c[1]<Math.max(c[0],c[2])*1.0&&c[0]+c[1]+c[2]>150;
+    const G={},Mt={},geo=n=>G[n]||(G[n]=telhaGeo(PERFIL[n][3],PERFIL[n][2],PERFIL[n][4],PERFIL[n][0])),mat=n=>Mt[n]||(Mt[n]=telhaMat(PERFIL[n][5],PERFIL[n][6],n==='zinco_claro'?.25:0));
+    const cumGeo=telhaGeo(HQ?[-.5,-.45,-.32,-.12,.12,.32,.45,.5]:[-.5,-.35,0,.35,.5],x=>.1*Math.sqrt(Math.max(0,1-(x/.5)**2)),.022,.25);
+    const nova=(g,m,L)=>{const im=new T.InstancedMesh(g.clone(),m,L.length),k=new Float32Array(L.length*3);
+      L.forEach((t,i)=>{im.setMatrixAt(i,t.m);im.setColorAt(i,t.c);k.set(t.k||[0,0,1],i*3);});
+      im.geometry.setAttribute('iCorte',new T.InstancedBufferAttribute(k,3));im.receiveShadow=true;im.computeBoundingSphere();return im;};
+    for(const [o,nome] of cobrir){
+      const p=o.geometry.attributes.position,ix=o.geometry.index,nT=(ix?ix.count:p.count)/3,tri=[];
+      const vt=i=>V().fromBufferAttribute(p,ix?ix.getX(i):i).applyMatrix4(o.matrixWorld);
+      for(let i=0;i<nT;i++){const v=[vt(i*3),vt(i*3+1),vt(i*3+2)],n=v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])),a=n.length()/2;if(a<.2)continue;n.normalize();
+        const mx=Math.max(v[0].distanceTo(v[1]),v[1].distanceTo(v[2]),v[2].distanceTo(v[0]));
+        if(n.y>.55&&2*a/mx>.45)tri.push({v,n,f:-1});}
+      // junta os triângulos da mesma água
+      const faces=[];
+      tri.forEach((t,i)=>{if(t.f>=0)return;const f=faces.length,fila=[t];t.f=f;faces.push({n:t.n,p:[]});
+        while(fila.length){const a=fila.pop();faces[f].p.push(...a.v);
+          for(const b of tri)if(b.f<0&&b.n.dot(a.n)>.9995&&b.v.filter(q=>a.v.some(r=>r.distanceTo(q)<.04)).length>1){b.f=f;fila.push(b);}}});
+      const [W,Lt,,,,,,chapa]=PERFIL[nome];
+      for(const F of faces){
+        const n=F.n,c0=F.p.reduce((s,q)=>s.add(q),V()).multiplyScalar(1/F.p.length);F.c=c0;
+        let up=V(0,1,0).addScaledVector(n,-n.y);if(up.length()<.02){const b=new T.Box3().setFromPoints(F.p),z=b.getSize(V());up=z.x<z.z?V(1,0,0):V(0,0,1);up.addScaledVector(n,-up.dot(n));}up.normalize();
+        const u=up.clone().cross(n).normalize(),q=F.p.map(v=>[v.clone().sub(c0).dot(u),v.clone().sub(c0).dot(up),v]);
+        // contorno convexo da água, no plano dela
+        const srt=q.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]),cr=(a,b,c)=>(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]),meia=L=>{const h=[];for(const r of L){while(h.length>1&&cr(h[h.length-2],h[h.length-1],r)<=.02)h.pop();h.push(r);}h.pop();return h;};
+        F.h=[...meia(srt),...meia(srt.slice().reverse())];
+        const x0=Math.min(...q.map(r=>r[0])),x1=Math.max(...q.map(r=>r[0])),y0=Math.min(...q.map(r=>r[1])),y1=Math.max(...q.map(r=>r[1]));
+        const nc=Math.max(1,Math.round((x1-x0)/W)),nr=Math.max(1,Math.round((y1-y0+.06)/Lt)),w=(x1-x0)/nc,l=(y1-y0+.06)/nr;
+        const ed=F.h.map((a,i)=>{const b=F.h[(i+1)%F.h.length],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return [-(b[1]-a[1])/L,(b[0]-a[0])/L,((b[1]-a[1])*a[0]-(b[0]-a[0])*a[1])/L,Math.abs(b[1]-a[1])/L];}).filter(e=>e[3]>.05);
+        const L=[],cel=[];
+        for(let r=0;r<nr;r++)for(let c=0;c<nc;c++){
+          const x=x0+(c+.5)*w,y=y0-.06+r*l;let k=null,pior=-1e-3,fora=false;
+          for(const e of ed){const v=[[-.5,0],[.5,0],[-.5,1],[.5,1]].map(([a,b])=>e[0]*(x+a*w)+e[1]*(y+b*l)+e[2]);if(Math.max(...v)<=.01){fora=true;break;}
+            const m=Math.min(...v);if(m<pior-.012){pior=m;k=[e[0]*w,e[1]*l,e[0]*x+e[1]*y+e[2]];}}
+          if(fora)continue;
+          const pos=c0.clone().addScaledVector(u,x).addScaledVector(up,y),me=pos.clone().addScaledVector(up,l/2);
+          cel.push({pos,k,o:px(me.x,me.z),j:Math.floor(c/chapa)*31+r});}
+        // cor média da água nos trechos sem copa nem sombra: vale onde a foto está encoberta
+        const barroF=nome==='telha',nomi=[172,112,86],pequeno=barroF&&(x1-x0)*(y1-y0)<16,bons=cel.filter(t=>serve(t.o,barroF));let md=!pequeno&&bons.length>cel.length*.12?[0,1,2].map(i=>bons.reduce((s,t)=>s+t.o[i],0)/bons.length):({telha:[176,118,96],telha_desbotada:[205,190,178],zinco_ferrugem:[142,112,104],fibrocimento:[150,146,140],zinco_azul:[110,142,176],zinco_claro:[205,208,208]})[nome];
+        // barro claro pelo sol na foto aérea: devolve o tom de cerâmica visto nas fotos de perto
+        const quente=c=>{if(!barroF)return c;const k=(c[0]*.3+c[1]*.59+c[2]*.11)/127;return c.map((v,i)=>v*.45+nomi[i]*k*.55*.94);};md=quente(md);F.cor=md;const reg=new T.Matrix4().makeBasis(u,up,n),tons=new Map();
+        for(const t of cel){const bz=nome==='zinco_azul'||nome==='zinco_claro'?[1,1,1]:null,a=serve(t.o,barroF)&&!bz&&!pequeno?quente(t.o):md,s=chapa>1?.38:.62;
+          if(!tons.has(t.j)||chapa===1)tons.set(t.j,[chapa>1?rnd(.93,1.05):rnd(.84,1.12),rnd(-.03,.03)]);const [tm,hu]=tons.get(t.j),c=new T.Color();
+          const mix=[0,1,2].map(i=>clamp((a[i]*s+md[i]*(1-s))/255*tm*(1+(i===0?hu:i===2?-hu:0)),0,1));c.setRGB(...mix,T.SRGBColorSpace);
+          L.push({m:reg.clone().scale(V(w,l,1)).setPosition(t.pos.addScaledVector(n,.004+(chapa===1?rnd(0,.006):0))),c,k:t.k});}
+        F.g=new T.Group();F.g.userData.c2=cutParts.includes(o);if(L.length)F.g.add(nova(geo(nome),mat(nome),L));
+        F.g.userData.c=c0;scene.add(F.g);aguas.push(F.g);
+      }
+      // cumeeiras e espigões: telhas de capa sobre o encontro de duas águas
+      const pt=(a,b)=>a.distanceTo(b)<.12;
+      faces.forEach((A,i)=>faces.slice(i+1).forEach(B=>{
+        if(B.c.clone().sub(A.c).dot(A.n)>-.05)return;
+        const com=A.h.map(r=>r[2]).filter(a=>B.h.some(b=>pt(a,b[2])));if(com.length<2)return;
+        let [a,b]=com;if(a.y>b.y)[a,b]=[b,a];const d=b.clone().sub(a),cp=d.length();if(cp<.4)return;d.normalize();
+        const z=A.n.clone().add(B.n);z.addScaledVector(d,-z.dot(d)).normalize();const x=d.clone().cross(z),nn=Math.max(1,Math.round(cp/.36)),l=cp/nn,reg=new T.Matrix4().makeBasis(x,d,z),L=[];
+        const barro=/^telha/.test(nome),cor=barro?A.cor.map((v,k)=>(v+B.cor[k])/2):/zinco_a|zinco_c/.test(nome)?A.cor:[172,104,78];
+        for(let k=0;k<nn;k++){const t=rnd(.82,1.05),c=new T.Color().setRGB(...cor.map(v=>clamp(v/255*t,0,1)),T.SRGBColorSpace);
+          L.push({m:reg.clone().scale(V(.27,l,1.05)).setPosition(a.clone().addScaledVector(d,k*l).addScaledVector(z,barro?.052:.03)),c});}
+        A.g.add(nova(cumGeo,mat(barro?nome:'telha'),L));}));
+    }
+    telhasPerto(NaN);refresh();
+  }
+  const VER=HQ?95:42;let tx=0,ty=60,tz=0;
+  function telhasPerto(x,y,z){if(x===x){tx=x;ty=y;tz=z;}
+    for(const g of aguas){const c=g.userData.c;g.visible=!(cortado&&g.userData.c2)&&Math.hypot(c.x-tx,c.y-ty,c.z-tz)<VER;}}
+  function setCutaway(on){cortado=on;cutParts.forEach(o=>{o.visible=!on;});telhasPerto(NaN);renderer.shadowMap.needsUpdate=true;refresh();}
   const loaded=new Promise(ok=>{
     const gl=new GLTFLoader();gl.setMeshoptDecoder(MeshoptDecoder);
     gl.load('modelo/construcoes.glb',g=>{
       g.scene.traverse(o=>{
         if(!o.isMesh)return;
         if(/__c2/.test(o.name))cutParts.push(o); // telhado da casa 2: some no modo planta
-        const name=(o.material.name||o.name).replace(/\.\d+$/,'');
+        const name=(o.material.name||o.name).replace(/\.\d+$/,'');if(PERFIL[name])cobrir.push([o,name]);
         o.material=MATS[name]||std(o.material.color||0xcccccc);
         o.castShadow=!['agua','tela','plastico_estufa'].includes(name);o.receiveShadow=true;
         if(name==='agua')o.renderOrder=3;if(name.startsWith('vidro'))o.renderOrder=2;
       });
-      scene.add(g.scene);solids.push(g.scene);g.scene.updateMatrixWorld(true);temPiso=true;filaPiso.forEach(f=>f());renderer.shadowMap.needsUpdate=true;refresh();ok();
+      scene.add(g.scene);solids.push(g.scene);g.scene.updateMatrixWorld(true);corOrto.then(telhar);temPiso=true;filaPiso.forEach(f=>f());renderer.shadowMap.needsUpdate=true;refresh();ok();
     },undefined,e=>{console.error('modelo das construções',e);ok();});
   });
 
   // ---------- vegetação: folhas reais em cartões com transparência ----------
-  const windU={value:0};let arvoresPerto=()=>{};
-  const leafTex=tex('folhas.webp');leafTex.wrapS=leafTex.wrapT=T.ClampToEdgeWrapping;
+  const windU={value:0};let arvoresPerto=()=>{},cercaPerto=()=>{},copaMat,cascaMat;
   function foliageMat(color=0xffffff,sway=true){
-    const m=new T.MeshStandardMaterial({color,map:leafTex,alphaTest:.42,side:T.DoubleSide,vertexColors:true,roughness:.82,metalness:0});
+    const m=new T.MeshStandardMaterial({color,map:null,alphaTest:.42,side:T.DoubleSide,vertexColors:true,roughness:.82,metalness:0});
     m.alphaToCoverage=HQ;
     m.onBeforeCompile=sh=>{
       sh.uniforms.uTime=windU;
@@ -464,7 +570,6 @@ function createModel(host){
     m.customProgramCacheKey=()=>'foliage'+sway;
     return m;
   }
-  const leafMat=foliageMat();
   // Árvores escaneadas de verdade (Poly Haven, CC0), preparadas por tools/blender/arvores.py: tronco e galhos em malha
   // reduzida e, em cada ramo, dois cartões cruzados com a foto de um ramo da própria árvore (atlas copas.webp).
   // Tudo em altura 1; perto da câmera entra a versão completa, longe a leve.
@@ -528,7 +633,7 @@ function createModel(host){
     const o=new T.Object3D(),c=new T.Color();
     const trees=siteData.trees.filter(([x,z])=>Math.hypot(x-wx,z-wz)>2.2);
     // casca por projeção no espaço da árvore, em metros: sem esticar nos galhos
-    const cascaMat=std(0xb9ab99,{roughness:.95});
+    cascaMat=std(0xb9ab99,{roughness:.95});
     cascaMat.onBeforeCompile=sh=>{sh.uniforms.bD={value:barkD};sh.uniforms.bN={value:barkN};
       sh.vertexShader='varying vec3 vB;varying vec3 vBn;varying float vBa;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
         #ifdef USE_INSTANCING
@@ -545,7 +650,7 @@ function createModel(host){
           vec3 q0=dFdx(vViewPosition),q1=dFdy(vViewPosition);normal=normalize(normal+(normalize(q0)*bn.x+normalize(cross(normal,q0))*bn.y)*.55);}`);};
     const LOD=HQ?[['hi',1,.8,2],['lo',.55,1.25,1]]:[['hi',.7,1.15,1],['lo',.3,1.55,1]],PERTO=HQ?34:16;
     const flor=(x,z,r)=>r>3.4&&Math.sin(x*.9+z*1.7)>-.1;
-    const copaMat=foliageMat();copaMat.map=copaTex;copaMat.alphaTest=.4;copaMat.color=new T.Color(1.28,1.25,1.2);
+    copaMat=foliageMat();copaMat.map=copaTex;copaMat.alphaTest=.4;copaMat.color=new T.Color(1.28,1.25,1.2);
     {const base=copaMat.onBeforeCompile;copaMat.onBeforeCompile=sh=>{base(sh);
       sh.vertexShader='attribute float aFlor;varying float vFlor;varying vec3 vCopa;\n'+sh.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvFlor=aFlor;vCopa=(instanceMatrix*vec4(position,1.)).xyz;');
       sh.fragmentShader='varying float vFlor;varying vec3 vCopa;\n'+NOISE+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
@@ -563,7 +668,9 @@ function createModel(host){
       const sx=rr/k.raio*rnd(.95,1.12);
       // o tronco da árvore escaneada não fica no meio da copa: garante o pé sempre do lado de dentro da cerca viva
       {const [bx,bz]=pes[e],ry=o.rotation.y,ca=Math.cos(ry),sa=Math.sin(ry),px=x+(bx*ca+bz*sa)*sx,pz=z+(bz*ca-bx*sa)*sx,m=1.5+rr*.22;
-        o.position.x+=clamp(px,LOT.x0+m,LOT.x1-m)-px;o.position.z+=clamp(pz,LOT.z0+m,LOT.z1-m)-pz;}
+        o.position.x+=clamp(px,LOT.x0+m,LOT.x1-m)-px;o.position.z+=clamp(pz,LOT.z0+m,LOT.z1-m)-pz;
+        // boca do portão 1: nenhum tronco na pedra da entrada, todos atrás da cerca viva
+        if(px<-107){const f=clamp((-109.8-px)/11.8,0,1),zn=1+6.5*f,zs=-13.1-7*f;if(pz<zn&&pz>zs)o.position.z+=(pz>-6?zn:zs)-pz;}}
       o.scale.set(sx,h*(e===2?.92:1),sx);o.updateMatrix();
       // cor da copa vem da foto do drone, mas sem o verde "neon": tons de cerrado, oliva e acinzentados
       c.setRGB(cr/255,cg/255,cb/255,T.SRGBColorSpace);
@@ -576,7 +683,7 @@ function createModel(host){
       a.setColorAt(0,c);a.geometry.setAttribute('aFlor',new T.InstancedBufferAttribute(new Float32Array(n),1));return [a,b];}));
     let ux=1e9,uz=1e9;
     arvoresPerto=(px,pz,py,forca)=>{
-      if(!forca&&Math.hypot(px-ux,pz-uz)<1.5)return;ux=px;uz=pz;
+      if(!forca&&Math.hypot(px-ux,pz-uz)<1.5)return;ux=px;uz=pz;cercaPerto(px,pz);
       plantas.forEach((L,e)=>{const n=[0,0];
         for(const t of L){const dc=Math.hypot(t.x-px,t.z-pz);if(dc<t.r&&py>t.y0&&py<t.y1)continue; // câmera dentro da copa: essa árvore sai da frente
           const w=dc<PERTO?0:1,i=n[w]++,[a,b]=conj[e][w];a.setMatrixAt(i,t.m);b.setMatrixAt(i,t.m);a.setColorAt(i,t.c);a.geometry.attributes.aFlor.setX(i,t.f);}
@@ -587,46 +694,56 @@ function createModel(host){
 
   // ---------- cerca viva de 3 m no perímetro (esconde a cerca de arame farpado) ----------
   {
-    const H=HEDGE.h,W=HEDGE.w;
-    const P=[],N=[],U=[],C=[];
-    const card=(cx,cy,cz,n,size,tone)=>{
-      const t1=V(0,1,0).cross(n);if(t1.lengthSq()<1e-3)t1.set(1,0,0);t1.normalize();
-      const t2=n.clone().cross(t1).normalize(),ang=rnd(0,6.28);
-      const a=t1.clone().multiplyScalar(Math.cos(ang)).add(t2.clone().multiplyScalar(Math.sin(ang))),b=n.clone().cross(a);
-      const h=size/2,cell=(rng()*4)|0,u0=(cell%2)*.5,v0=(cell>>1)*.5,corners=[[-1,-1],[1,-1],[1,1],[-1,1]];
-      const ctr=V(cx,cy,cz);const vs=corners.map(([p,q])=>ctr.clone().addScaledVector(a,p*h).addScaledVector(b,q*h));
-      for(const k of [0,1,2,0,2,3]){const v=vs[k],[p,q]=corners[k];P.push(v.x,v.y,v.z);N.push(n.x,n.y,n.z);
-        U.push(u0+.004+.492*(p+1)/2,v0+.004+.492*(q+1)/2);C.push(tone,tone*1.02,tone*.96);}
+    const H=HEDGE.h,W=HEDGE.w,MOD=2.4;
+    // Módulo de 2,4 m como na foto do portão (0586): caules finos saindo do chão, copa fechada em cima e rala no pé.
+    // Os ramos são os mesmos escaneados das árvores (primeira linha do atlas copas.webp).
+    const modulo=(sd,nLado,nTopo,tam,cruz)=>{
+      const keep=seed;seed=sd;const P=[],N=[],U=[],C=[],I=[];
+      const ramo=(x,y,z,n,h,tom)=>{
+        const up=V(rnd(-.5,.5),1,rnd(-.5,.5));up.addScaledVector(n,-up.dot(n)).normalize();
+        for(let q=0;q<cruz;q++){
+          const t=(q?n.clone():up.clone().cross(n)).applyAxisAngle(up,rnd(-.5,.5)).normalize(),w=up.clone().applyAxisAngle(t,rnd(-.4,.4)),u0=((rng()*3)|0)*.25,b0=P.length/3,fx=rng()<.5?1:-1;
+          for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+            const v=V(x,y,z).addScaledVector(t,a*h).addScaledVector(w,b*h);P.push(v.x,v.y,v.z);
+            const m=n.clone().multiplyScalar(.9).addScaledVector(v.clone().sub(V(x,y,z)).normalize(),.45).normalize();N.push(m.x,m.y,m.z);
+            U.push(u0+.002+.246*(a*fx+1)/2,2/3+.003+.327*(b+1)/2);
+            const o=tom*(.82+.2*clamp(v.y/H,0,1.1));C.push(o*rnd(.97,1.03),o,o*.96);}
+          I.push(b0,b0+1,b0+2,b0,b0+2,b0+3);}
+      };
+      for(let k=0;k<nLado;k++)for(const sd2 of [-1,1]){
+        const f=(k+rng())/nLado,y=.42+(H-.75)*Math.pow(f,.72),off=W/2*(.5+.36*Math.sin(clamp(y/H,0,1)*2.4))*rnd(.72,1.05);
+        ramo(((k*.618+rnd(-.12,.12))%1-.5)*1.12*MOD,y,sd2*off,V(rnd(-.4,.4),.35+.4*f,sd2).normalize(),tam*rnd(.8,1.15),rnd(.72,.98));}
+      for(let k=0;k<nTopo;k++){const z=rnd(-.42,.42)*W;ramo(((k*.618+rnd(-.1,.1))%1-.5)*1.1*MOD,H-.3+rnd(-.12,.22)-.22*Math.abs(z),z,V(rnd(-.4,.4),1,z*.6).normalize(),tam*rnd(.85,1.2),rnd(.95,1.12));}
+      // miolo na sombra
+      for(let k=0;k<nLado*.6;k++)ramo(((k*.618)%1-.5)*1.1*MOD,rnd(.75,H-.55),rnd(-.3,.3),V(rnd(-1,1),.4,rnd(-1,1)).normalize(),tam*1.1,.4);
+      const g=new T.BufferGeometry();for(const [nm,a,z] of [['position',P,3],['normal',N,3],['uv',U,2],['color',C,3]])g.setAttribute(nm,new T.Float32BufferAttribute(a,z));g.setIndex(I);
+      // caules finos e tortos, vários por pé
+      const cs=[];for(let k=0;k<(cruz>1?15:6);k++){const x=rnd(-.5,.5)*MOD,z=rnd(-.3,.3),h=rnd(1.5,2.3),r=rnd(.012,.032),c=new T.CylinderGeometry(r*.55,r,h,cruz>1?6:4,3,true).translate(0,h/2,0),p=c.attributes.position,ax=rnd(-.3,.3),az=rnd(-.22,.22),bx=rnd(-.09,.09);
+        for(let i=0;i<p.count;i++){const f=p.getY(i)/h;p.setX(i,p.getX(i)+x+ax*f+bx*Math.sin(f*5));p.setZ(i,p.getZ(i)+z+az*f*f);}cs.push(c);}
+      seed=keep;return [g,mergeGeometries(cs)];
     };
+    const mods=[];
     const coreParts=[],posts=[],wire=[];
     for(const path of HEDGE.paths)for(let i=0;i<path.length-1;i++){
       const [ax,az]=path[i],[bx,bz]=path[i+1];const L=Math.hypot(bx-ax,bz-az),dx=(bx-ax)/L,dz=(bz-az)/L;
-      const side=V(-dz,0,dx);
-      // massa interna escura
-      const n=Math.ceil(L/6);
-      for(let k=0;k<n;k++){const t0=k/n,t1=(k+1)/n,x0=ax+(bx-ax)*t0,z0=az+(bz-az)*t0,x1=ax+(bx-ax)*t1,z1=az+(bz-az)*t1;
-        const cx=(x0+x1)/2,cz=(z0+z1)/2,y=groundY(cx,cz);
-        const g=boxGeo(L/n+.6,H*.86,W*.62);g.rotateY(-Math.atan2(dz,dx));g.translate(cx,y+H*.43,cz);coreParts.push(g);}
-      // folhas por fora: laterais em camadas e topo arredondado
-      for(let t=0;t<L;t+=.55){
-        const x=ax+dx*t,z=az+dz*t,y=groundY(x,z),hh=H*rnd(.94,1.06);
-        for(const sd of [-1,1])for(let j=0;j<5;j++){
-          const yy=y+.25+(hh-.35)*(j+rnd(.1,.9))/5,off=W/2*rnd(.78,1.02);
-          const nn=side.clone().multiplyScalar(sd).add(V(rnd(-.35,.35),.25+.5*j/5,rnd(-.35,.35))).normalize();
-          card(x+side.x*sd*off+dx*rnd(-.2,.2),yy,z+side.z*sd*off+dz*rnd(-.2,.2),nn,rnd(1.0,1.35),clamp(.5+.12*j+rnd(-.06,.06),.45,1.05));
-        }
-        for(let j=0;j<2;j++){const o=rnd(-W/2,W/2)*.8;
-          card(x+side.x*o,y+hh+rnd(-.12,.12)-.12*Math.abs(o),z+side.z*o,V(rnd(-.3,.3),1,rnd(-.3,.3)).add(side.clone().multiplyScalar(o*.5)).normalize(),rnd(1.05,1.4),rnd(.95,1.1));}
-      }
+      const nm=Math.max(1,Math.round(L/MOD)),dir=-Math.atan2(dz,dx),oo=new T.Object3D(),cc=new T.Color();
+      for(let k=0;k<nm;k++){const t=(k+.5)/nm*L,x=ax+dx*t,z=az+dz*t,y=groundY(x,z);
+        oo.position.set(x,y-.04,z);oo.rotation.set(0,dir+(rng()<.5?Math.PI:0),0);oo.scale.set(L/nm/MOD*1.04,rnd(.9,1.12),rnd(.9,1.1));oo.updateMatrix();
+        cc.setHSL(.25+rnd(-.03,.02),rnd(.16,.28),rnd(.34,.45));mods.push({x,z,m:oo.matrix.clone(),c:cc.clone(),v:(rng()*2)|0});
+        const g=boxGeo(L/nm+.1,H*.46,W*.1);g.rotateY(dir);g.translate(x,y+H*.6,z);coreParts.push(g);}
       // arame farpado: mourões a cada 2,5 m e 4 fios, por dentro da cerca viva
       for(let t=0;t<=L;t+=2.5){const x=ax+dx*t,z=az+dz*t;posts.push([x,groundY(x,z),z]);}
       for(const hy of [.35,.7,1.05,1.4])wire.push(ax,groundY(ax,az)+hy,az,bx,groundY(bx,bz)+hy,bz);
     }
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.Float32BufferAttribute(P,3));g.setAttribute('normal',new T.Float32BufferAttribute(N,3));
-    g.setAttribute('uv',new T.Float32BufferAttribute(U,2));g.setAttribute('color',new T.Float32BufferAttribute(C,3));
-    const hedge=new T.Mesh(g,foliageMat(0x6b8758,false));hedge.castShadow=hedge.receiveShadow=true;scene.add(hedge);
-    const core=new T.Mesh(mergeGeometries(coreParts),std(0x22381c,{roughness:1}));core.castShadow=core.receiveShadow=true;scene.add(core);
+    const nv=HQ?[[34,14,.5,2],[13,7,.8,1]]:[[16,8,.68,2],[8,5,.95,1]],PC=HQ?42:18;
+    const cj=[0,1].map(v=>nv.map((q,w)=>{const [fo,ca]=modulo(700+v,...q),a=new T.InstancedMesh(fo,copaMat,mods.length),b=new T.InstancedMesh(ca,cascaMat,mods.length);
+      fo.setAttribute('aFlor',new T.InstancedBufferAttribute(new Float32Array(mods.length),1));a.setColorAt(0,new T.Color());
+      for(const m of [a,b]){m.castShadow=m.receiveShadow=true;m.frustumCulled=false;scene.add(m);}return [a,b];}));
+    cercaPerto=(px,pz)=>{const n=[[0,0],[0,0]];
+      for(const t of mods){const w=Math.hypot(t.x-px,t.z-pz)<PC?0:1,i=n[t.v][w]++,[a,b]=cj[t.v][w];a.setMatrixAt(i,t.m);b.setMatrixAt(i,t.m);a.setColorAt(i,t.c);}
+      cj.forEach((L,v)=>L.forEach(([a,b],w)=>{a.count=b.count=n[v][w];a.instanceMatrix.needsUpdate=b.instanceMatrix.needsUpdate=a.instanceColor.needsUpdate=true;}));};
+    cercaPerto(0,0);
+    const core=new T.Mesh(mergeGeometries(coreParts),std(0x1d2c14,{roughness:1}));core.castShadow=core.receiveShadow=true;scene.add(core);
     const pm=new T.InstancedMesh(new T.CylinderGeometry(.06,.07,1.7,6).translate(0,.85,0),M.post,posts.length);
     const o=new T.Object3D();posts.forEach(([x,y,z],i)=>{o.position.set(x,y-.05,z);o.updateMatrix();pm.setMatrixAt(i,o.matrix);});scene.add(pm);
     const wg=new T.BufferGeometry();wg.setAttribute('position',new T.Float32BufferAttribute(wire,3));
@@ -784,7 +901,7 @@ function createModel(host){
   function render(camera,ts=0){
     const dt=Math.min(.05,Math.max(0,(ts-last)/1000));last=ts;
     {camera.getWorldDirection(fwd);const p=camera.position,gy=groundY(p.x,p.z),h=p.y-gy;
-     const t=fwd.y<-.05?Math.min(160,h/-fwd.y):40;grass.update(p.x+fwd.x*t,p.z+fwd.z*t,h);arvoresPerto(p.x,p.z,p.y);}
+     const t=fwd.y<-.05?Math.min(160,h/-fwd.y):40;grass.update(p.x+fwd.x*t,p.z+fwd.z*t,h);arvoresPerto(p.x,p.z,p.y);telhasPerto(p.x,p.y,p.z);}
     animate(dt,ts);windU.value=ts/1000;
     if(!composer||fxCam!==camera)setupComposer(camera);
     const sz=renderer.getSize(new T.Vector2());
