@@ -1,19 +1,30 @@
 const stage=document.getElementById('stage');
 const loading=document.getElementById('loading');
 let model;
-try{
-  model=createModel(stage);
-  runViewer();
-}catch(err){
-  console.error(err);
-  loading.textContent='Não foi possível iniciar o 3D. Abra a página em um navegador com WebGL 2 habilitado.';
+// sem 3D a página não fica travada: explica e oferece o passeio, que é só imagem e vídeo
+function semMaquete(msg){
+  loading.innerHTML='<p></p><button type="button" class="ver">Ver o passeio realista</button><button type="button" class="de-novo">Tentar de novo</button>';
+  loading.querySelector('p').textContent=msg;loading.classList.add('falhou');document.body.classList.add('abertura','sem-3d');loading.hidden=false;
+  loading.querySelector('.ver').addEventListener('click',()=>document.getElementById('open-passeio').click());
+  loading.querySelector('.de-novo').addEventListener('click',()=>location.reload());
+  stage.closest('.viewer').classList.add('sem-3d');
 }
+function iniciar(){
+  try{
+    model=createModel(stage);
+    runViewer();
+  }catch(err){
+    console.error(err);
+    semMaquete('A maquete 3D não abriu neste aparelho agora.');
+  }
+}
+// link direto para o passeio (#passeio): a maquete 3D só carrega quando ele é fechado, para abrir rápido no celular
+if(location.hash==='#passeio')document.addEventListener('passeio-fechou',iniciar,{once:true});else iniciar();
 
 function runViewer(){
   const camera=new T.PerspectiveCamera(40,1,.3,4000);
   const {renderer,render,light,setContext,groundY,north}=model;
   const canvas=renderer.domElement;
-  const viewButtons=[...document.querySelectorAll('[data-view]')];
   const compass=document.getElementById('compass-needle');
   const MIN_DIST=6,MAX_DIST=900;
 
@@ -28,54 +39,34 @@ function runViewer(){
     if(camera.position.y<floor)camera.position.y=floor;
     camera.lookAt(v.target);
   }
+  let walk=null;
   function fit(){
     const w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;
-    camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h,false);
+    camera.aspect=w/h;renderer.setSize(w,h,false);enquadrar(true);
+  }
+  // a ficha e os cartões cobrem parte da tela: o centro da cena anda para o meio do que sobra
+  const des={x:0,y:0};
+  function enquadrar(seco){
+    const w=stage.clientWidth,h=stage.clientHeight,b=document.body.classList,larga=w>900,livre=walk?.on;let x=0,y=0;
+    if(!livre){if(b.contains('abertura')){x=larga?-w*.17:0;y=larga?0:h*.2;}else{x=larga?175:0;y=larga?45:h*.13;}}
+    const k=seco||reduce.matches?1:.07;des.x+=(x-des.x)*k;des.y+=(y-des.y)*k;
+    if(Math.abs(des.x)+Math.abs(des.y)<.5&&!x&&!y){if(camera.view?.enabled)camera.clearViewOffset();else camera.updateProjectionMatrix();}
+    else camera.setViewOffset(w,h,des.x,des.y,w,h);
   }
   new ResizeObserver(fit).observe(stage);fit();
 
   function selectView(key,instant=false){
     const v=VIEWS[key];if(!v)return;
     const narrow=clamp(1.25/camera.aspect,1,1.7);
-    dest.target.set(v.target[0],groundY(v.target[0],v.target[2])+v.target[1]-(key==='overview'||key==='top'||key==='desnivel'?2.5:0),v.target[2]);
+    dest.target.set(v.target[0],groundY(v.target[0],v.target[2])+v.target[1]-(key==='overview'||key==='top'||key==='desnivel'||key==='capa'?2.5:0),v.target[2]);
     dest.dist=v.dist*narrow;
     const delta=((v.az-orbit.az+Math.PI)%(2*Math.PI)+2*Math.PI)%(2*Math.PI)-Math.PI;
     dest.az=orbit.az+delta;dest.tilt=v.tilt;
     if(instant){orbit.az=dest.az;orbit.tilt=dest.tilt;orbit.dist=dest.dist;orbit.target.copy(dest.target);}
-    viewButtons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.view===key)));
-    cutaway=key==='casa2planta';model.setCutaway(cutaway);
   }
-  let cutaway=false;
-  selectView('overview',true);
+  selectView('capa',true);
 
-  // ---------- rótulos ----------
-  const labelLayer=document.getElementById('labels');
-  const labels=LABELS.map(l=>{
-    const el=document.createElement('div');el.className='label'+(l.n?' numbered':'')+(l.cota?' cota':'');
-    const y=groundY(l.p[0],l.p[1]);
-    if(l.cota)el.innerHTML=`<span>cota +${Math.max(0,y-SLOPE.bottom).toFixed(1).replace('.',',')} m</span>`;
-    else el.innerHTML=(l.n?`<b>${l.n}</b>`:'')+`<span>${l.t}</span>`;
-    labelLayer.append(el);
-    return {el,pos:new T.Vector3(l.p[0],y+l.h,l.p[1]),num:!!l.n,cota:!!l.cota};
-  });
-  // cômodos da casa 2 (planta baixa): só aparecem no modo "por dentro"
-  {const h=HOUSES.find(x=>x.plan),r=h.rot*DEG,c=Math.cos(r),s=Math.sin(r);
-   for(const rm of h.plan.rooms){
-     const x=h.c[0]+rm.p[0]*c+rm.p[1]*s,z=h.c[1]-rm.p[0]*s+rm.p[1]*c;
-     const el=document.createElement('div');el.className='label room';el.innerHTML=`<span>${rm.n}</span>`;labelLayer.append(el);
-     labels.push({el,pos:new T.Vector3(x,groundY(x,z)+.4,z),room:true});}}
-  const tmp=new T.Vector3();
-  let updateLabels=function(){
-    if(labelLayer.hidden)return;
-    const w=stage.clientWidth,h=stage.clientHeight;
-    for(const l of labels){
-      tmp.copy(l.pos).project(camera);
-      const d=camera.position.distanceTo(l.pos);
-      const show=tmp.z<1&&Math.abs(tmp.x)<1.05&&Math.abs(tmp.y)<1.05&&(l.room?cutaway&&d<90:!cutaway&&(l.num||(l.cota?d<340:d<190)));
-      l.el.style.opacity=show?'1':'0';
-      if(show)l.el.style.transform=`translate(-50%,-100%) translate(${(tmp.x*.5+.5)*w}px,${(-tmp.y*.5+.5)*h}px)`;
-    }
-  }
+  let painel=null;const updateLabels=()=>painel?.atualizar();
 
   // ---------- bússola ----------
   function updateCompass(){
@@ -84,9 +75,9 @@ function runViewer(){
     compass.style.transform=`rotate(${Math.atan2(nx,ny)}rad)`;
   }
 
-  let last=0;
+  let last=0;const pointers=new Map();
   // ---------- modo caminhar: câmera na altura dos olhos, WASD/setas ou botões, arrastar para olhar ----------
-  const walk={on:false,x:0,z:0,yaw:0,pitch:0,keys:new Set(),hold:null};
+  walk={on:false,x:0,z:0,yaw:0,pitch:0,keys:new Set(),hold:null};
   const walkBox=document.getElementById('walk-pad'),walkBtn=document.getElementById('toggle-walk');
   const ray=new T.Raycaster();
   function blocked(x,z,nx,nz){
@@ -96,8 +87,7 @@ function runViewer(){
     return ray.intersectObjects(model.solids,true).some(h=>!/agua|tela|plastico/.test(h.object.material.name||''));
   }
   function setWalk(on){
-    walk.on=on;walkBtn.setAttribute('aria-pressed',String(on));walkBox.hidden=!on;stage.classList.toggle('walking',on);
-    labelLayer.style.display=on?'none':'';pinLayer.style.display=on?'none':'';
+    if(on)painel?.fecharPlanta();document.body.classList.toggle('andando',on);if(on){painel?.sairCapa();setTimeout(()=>enquadrar(true));}walk.on=on;walkBtn.setAttribute('aria-pressed',String(on));walkBox.hidden=!on;stage.classList.toggle('walking',on);
     if(on){const t=orbit.target;walk.x=camera.position.x;walk.z=camera.position.z;
       // começa no chão, alguns metros antes do ponto que estava no centro da tela
       const dx=walk.x-t.x,dz=walk.z-t.z,d=Math.hypot(dx,dz)||1;walk.x=t.x+dx/d*Math.min(d,14);walk.z=t.z+dz/d*Math.min(d,14);
@@ -142,7 +132,7 @@ function runViewer(){
     tq('.tour-n').textContent=(tour.target+1)+' / '+TOUR.length;
     tq('.tour-t').textContent=(moving?'A caminho: ':'')+st.t;
     tq('.tour-txt').textContent=st.txt;
-    tq('[data-t="play"]').textContent=tour.playing?'❚❚ Pausar':'▶ '+(tour.arrived&&tour.idx===TOUR.length-1?'Recomeçar':'Continuar');
+    tq('[data-t="play"]').textContent=tour.playing?'Pausar':(tour.arrived&&tour.idx===TOUR.length-1?'Recomeçar':'Continuar');
     tq('[data-t="play"]').setAttribute('aria-pressed',String(tour.playing));
     [...tourList.children].forEach((b,i)=>b.setAttribute('aria-current',String(i===tour.target)));
   }
@@ -168,7 +158,7 @@ function runViewer(){
     setTimeout(()=>{placeStop(i);arrive(i);fade.classList.remove('on');},260);
   }
   function setTour(on){
-    tour.on=on;tourBox.hidden=!on;tourList.hidden=true;stage.closest('.viewer').classList.toggle('touring',on);
+    tour.on=on;tourBox.hidden=!on;tourList.hidden=true;stage.closest('.viewer').classList.toggle('touring',on);for(const [id,v] of [['open-tour',on],['open-maquete',!on]]){const b=document.getElementById(id);if(v)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current');}
     if(on){if(!walk.on)setWalk(true);walkBox.hidden=true;placeStop(0);arrive(0);tour.playing=true;showStop();}
     else{tour.playing=false;tour.curve=null;if(walk.on)setWalk(false);}
   }
@@ -217,18 +207,20 @@ function runViewer(){
   }
 
   function tick(ts){
+    if(document.body.classList.contains('passeando')){last=ts;requestAnimationFrame(tick);return;} // passeio aberto por cima: a maquete descansa
     const dt=Math.min(64,Math.max(0,ts-last));last=ts;
     if(walk.on){camera.fov!==62&&(camera.fov=62,camera.updateProjectionMatrix());tour.on?stepTour(dt):stepWalk(dt);updateLabels();updateCompass();render(camera,ts);requestAnimationFrame(tick);return;}
     if(camera.fov!==40){camera.fov=40;camera.updateProjectionMatrix();}
     const k=reduce.matches?1:1-Math.exp(-dt/110);
     orbit.az+=(dest.az-orbit.az)*k;orbit.tilt+=(dest.tilt-orbit.tilt)*k;
     orbit.dist+=(dest.dist-orbit.dist)*k;orbit.target.lerp(dest.target,k);
-    place(orbit);updateLabels();updateCompass();
+    if(painel?.naCapa()&&!reduce.matches&&!pointers.size)dest.az+=dt*.000028; // na abertura a maquete gira devagar
+    enquadrar();place(orbit);updateLabels();updateCompass();
     render(camera,ts);
     requestAnimationFrame(tick);
   }
   place(orbit);render(camera,0);
-  stage.dataset.ready='true';loading.hidden=true;
+  stage.dataset.ready='true';loading.hidden=true;document.body.classList.add('pronta');
   requestAnimationFrame(tick);
 
   // ---------- controles: girar, aproximar no cursor, arrastar ----------
@@ -259,7 +251,7 @@ function runViewer(){
     const rx=Math.cos(dest.az),rz=-Math.sin(dest.az),fx=-Math.sin(dest.az),fz=-Math.cos(dest.az);
     dest.target.x+=(-dx*rx+dy*fx)*s;dest.target.z+=(-dx*rz+dy*fz)*s;clampTarget();
   }
-  const pointers=new Map();let mode=null;
+  let mode=null;
   canvas.addEventListener('pointerdown',ev=>{
     pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
     mode=(ev.button===1||ev.button===2||ev.shiftKey||ev.ctrlKey)?'pan':'rotate';
@@ -290,50 +282,25 @@ function runViewer(){
   canvas.addEventListener('dblclick',ev=>{const p=groundPoint(ev.clientX,ev.clientY);if(p){dest.target.copy(p);dest.dist=Math.max(MIN_DIST,dest.dist*.5);}});
   canvas.addEventListener('keydown',ev=>{if(walk.on)return;
     const a={ArrowLeft:()=>rotate(16,0),ArrowRight:()=>rotate(-16,0),ArrowUp:()=>rotate(0,14),ArrowDown:()=>rotate(0,-14),
-      '+':()=>zoom(.8),'=':()=>zoom(.8),'-':()=>zoom(1.25),w:()=>pan(0,40),s:()=>pan(0,-40),a:()=>pan(40,0),d:()=>pan(-40,0),Home:()=>selectView('overview')}[ev.key];
+      '+':()=>zoom(.8),'=':()=>zoom(.8),'-':()=>zoom(1.25),w:()=>pan(0,40),s:()=>pan(0,-40),a:()=>pan(40,0),d:()=>pan(-40,0),Home:()=>painel.abrir(LUGARES[0])}[ev.key];
     if(a){ev.preventDefault();a();}
   });
 
-  viewButtons.forEach(b=>b.addEventListener('click',()=>{if(tour.on)setTour(false);if(walk.on)setWalk(false);selectView(b.dataset.view);}));
-  document.querySelector('.wordmark').addEventListener('click',ev=>{ev.preventDefault();selectView('overview');});
+  const irPara=(k,seco)=>{if(tour.on)setTour(false);if(walk.on)setWalk(false);selectView(k,seco);};
+  painel=montarPainel({camera,canvas,stage,groundY,irPara,setCutaway:model.setCutaway,abrirTour:()=>setTour(true)});
   document.getElementById('zoom-in').addEventListener('click',()=>zoom(.72));
   document.getElementById('zoom-out').addEventListener('click',()=>zoom(1.38));
-  document.getElementById('reset').addEventListener('click',()=>selectView('overview'));
+  document.getElementById('reset').addEventListener('click',()=>painel.abrir(LUGARES[0]));
   const lights=[...document.querySelectorAll('[data-light]')];
   lights.forEach(b=>b.addEventListener('click',()=>{light(b.dataset.light);lights.forEach(e=>e.setAttribute('aria-pressed',String(e===b)));}));
   const satBtn=document.getElementById('toggle-sat');
-  satBtn.addEventListener('click',()=>{const on=satBtn.getAttribute('aria-pressed')!=='true';satBtn.setAttribute('aria-pressed',String(on));setContext(on);
+  satBtn.addEventListener('click',()=>{const on=satBtn.getAttribute('aria-checked')!=='true';satBtn.setAttribute('aria-checked',String(on));setContext(on);
     document.getElementById('attribution').hidden=!on;});
-  const labBtn=document.getElementById('toggle-labels');
-  labBtn.addEventListener('click',()=>{const on=labBtn.getAttribute('aria-pressed')!=='true';labBtn.setAttribute('aria-pressed',String(on));labelLayer.hidden=!on;});
-
-  const viewer=stage.parentElement;
-  const fs=document.getElementById('fullscreen'),fsExit=document.getElementById('fullscreen-exit');
-  if(!document.fullscreenEnabled)fs.hidden=true;
-  fs.addEventListener('click',()=>viewer.requestFullscreen().catch(()=>{}));
-  fsExit.addEventListener('click',()=>document.exitFullscreen().catch(()=>{}));
-  canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();loading.textContent='O navegador perdeu a conexão com o 3D. Recarregue a página.';loading.hidden=false;});
+  const fs=document.getElementById('fullscreen');if(!document.fullscreenEnabled)fs.hidden=true;
+  fs.addEventListener('click',()=>(document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()).catch(()=>{}));
+  document.addEventListener('fullscreenchange',()=>{const on=!!document.fullscreenElement;fs.title=on?'Sair da tela cheia':'Tela cheia';fs.setAttribute('aria-label',fs.title);});
+  canvas.addEventListener('webglcontextlost',ev=>{ev.preventDefault();semMaquete('A maquete 3D parou: a placa de vídeo ficou sem memória.');});
   // ---------- visita 360°: panoramas renderizados na Unreal Engine 5 ----------
-  const pinLayer=document.getElementById('pins');
-  const pins=PANOS.map(p=>{
-    const b=document.createElement('button');b.type='button';b.className='pin';
-    b.innerHTML=`<b>360°</b><span>${p.t}</span>`;b.title=`Ver ${p.t} em 360°`;
-    b.addEventListener('click',()=>openPano(p.id));pinLayer.append(b);
-    const y=p.h>5?groundY(p.x,p.z)+Math.min(p.h,22):groundY(p.x,p.z)+4;
-    return {el:b,pos:new T.Vector3(p.x,y,p.z),drone:p.h>5};
-  });
-  const tmp2=new T.Vector3();
-  function updatePins(){
-    if(pinLayer.hidden)return;
-    const w=stage.clientWidth,h=stage.clientHeight;
-    for(const p of pins){
-      tmp2.copy(p.pos).project(camera);
-      const d=camera.position.distanceTo(p.pos);
-      const show=!p.drone&&tmp2.z<1&&Math.abs(tmp2.x)<1&&Math.abs(tmp2.y)<1&&d<260; // drones ficam só na lista da visita
-      p.el.style.visibility=show?'visible':'hidden';
-      if(show)p.el.style.transform=`translate(-50%,-100%) translate(${(tmp2.x*.5+.5)*w}px,${(-tmp2.y*.5+.5)*h}px)`;
-    }
-  }
   const panoBox=document.getElementById('pano'),panoList=document.getElementById('pano-list');
   PANOS.forEach(p=>{const b=document.createElement('button');b.type='button';b.dataset.pano=p.id;b.textContent=p.t;
     b.addEventListener('click',()=>openPano(p.id));panoList.append(b);});
@@ -385,8 +352,8 @@ function runViewer(){
   document.getElementById('open-film').addEventListener('click',()=>{film.hidden=false;if(!video.src)video.src='filme.mp4';video.play().catch(()=>{});});
   document.getElementById('film-close').addEventListener('click',closeFilm);
 
-  const _lab=updateLabels;updateLabels=()=>{_lab();updatePins();};
-  labBtn.addEventListener('click',()=>{pinLayer.hidden=labelLayer.hidden;});
-  window.__fenix={camera,orbit,dest,selectView,openPano,tour,walk,solids:model.solids,groundY};
+    // link direto para um lugar: #casa2, #piscina...
+  {const l=LUGARES.find(q=>'#'+q.id===location.hash);if(l)painel.abrir(l,true);}
+  window.__fenix={painel,enquadrar,camera,orbit,dest,selectView,openPano,tour,walk,solids:model.solids,groundY};
 }
 

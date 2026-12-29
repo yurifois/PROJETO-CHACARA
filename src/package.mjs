@@ -13,6 +13,12 @@ const importMap={imports:{
   three:encode(read(lib+'three.module.min.js').replaceAll('./three.core.min.js','three-core'),'text/javascript'),
   'three-fx':file(lib+'postfx.js','text/javascript'),
 }};
+const pasta=path.join(root,'../public/passeio');
+const voos=fs.existsSync(pasta)?fs.readdirSync(pasta).filter(n=>n.endsWith('.mp4')&&!n.endsWith('-m.mp4')).map(n=>n.slice(0,-4)):[];
+const pastaGiro=path.join(pasta,'giro');
+const giro=fs.existsSync(pastaGiro)?fs.readdirSync(pastaGiro).length:0;
+const pastaAreas=path.join(root,'areas');
+const areas=fs.existsSync(pastaAreas)?fs.readdirSync(pastaAreas).filter(n=>n.endsWith('.json')).map(n=>JSON.parse(fs.readFileSync(path.join(pastaAreas,n),'utf8'))):[];
 const images={};
 const mime={jpg:'image/jpeg',webp:'image/webp',png:'image/png',hdr:'application/octet-stream'};
 for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(jpg|webp|png|hdr))'/g)){
@@ -20,8 +26,8 @@ for(const m of read('scene.js').matchAll(/(?:tex\(|assets\[)'([^']+\.(jpg|webp|p
   images[name]=file(dir+name,mime[m[2]]);
 }
 const script='import * as T from "three"; import {EffectComposer,RenderPass,GTAOPass,OutputPass,ShaderPass,GLTFLoader,MeshoptDecoder} from "three-fx";\n'+
-  `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\nconst ARVORES=${read('arvores.json').trim()};\n`+
-  ['data.js','scene.js','app.js'].map(read).join('\n');
+  `const assets=${JSON.stringify(images)};\nconst siteData=${read('site-data.json').trim()};\nconst ARVORES=${read('arvores.json').trim()};\nconst AREAS=${JSON.stringify(areas)};\n`+
+  ['data.js','area.js','scene.js','painel.js','app.js','passeio.js'].map(read).join('\n').replace('/*VOOS*/[]',()=>JSON.stringify(voos)).replace('/*GIRO*/0',()=>String(giro));
 const css=read('style.css').replace(/url\('([^']+)'\)/g,(_,name)=>`url('${file(name,'font/ttf')}')`);
 const notices=[lib+'THREE-LICENSE.txt','assets/fonts/Manrope-OFL.txt','assets/fonts/Cormorant-OFL.txt','assets/pbr/SOURCES.json'];
 const licensing=notices.map(read).join('\n\n').replaceAll('-->','-- >');

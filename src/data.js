@@ -144,37 +144,17 @@ const CARS=[{c:[-14.5,9.6],rot:157,modelo:'cruze'}, // carro na frente da casa 2
 const PEOPLE=[ // x, z, modelo (modelo/vida), para onde olha em graus
   [-17.8,13.6,'Male_Adult_09',0],[-18.8,14.2,'Female_Adult_08',0],[-53.5,-43.8,'Sports_Male_01',120],[-46.5,-38.2,'Female_Party_02',250],[-38.5,-62.5,'Female_Adult_01',200],[-105.6,-10.2,'Gardener_Male_01',90],[1.5,-9.5,'Male_Child_01',150],[-20.5,8.5,'Female_Child_01',160],[57,55,'Male_Adult_14',30],[66,27.3,'Wood_Male_01',60],[92,33,'Male_Adult_16',110],[-12,-29.5,'Male_Adult_01',300]];
 
-const LABELS=[
-  {n:'1',t:'Casa 1',p:[-53,-57],h:6.5},
-  {t:'Piscina',p:[-55,-40.6],h:1.5},
-  {t:'Lavanderia',p:[-39,-58],h:4.6},
-  {t:'Pergolado',p:[-64.5,-69.2],h:3.4},
-  {t:'Horta hidropônica',p:[-10.7,-70.7],h:4.4},
-  {t:'Caixa-d’água',p:[-44,-82.5],h:7.6},
-  {n:'2',t:'Casa 2',p:[-25,14],h:6},
-  {n:'3',t:'Casa 3',p:[1,-19.5],h:5.4},
-  {t:'Churrasqueira',p:[-11.8,-31.6],h:4},
-  {t:'Lavanderia',p:[13.7,-26.3],h:5.2},
-  {n:'4',t:'Casa 4',p:[22,-18.7],h:5},
-  {n:'5',t:'Caseiro e depósitos',p:[59.5,46],h:5.6},
-  {n:'6',t:'Canil e ferramentas',p:[66.6,25.5],h:3.8},
-  {n:'7',t:'Galinheiro',p:[92,30],h:3.2},
-  {t:'Casinholas',p:[50.5,65.5],h:3.6},
-  {t:'Cata-vento',p:[-11.6,38.6],h:12.4},
-  {t:'Garagem',p:[-6,-16.5],h:3.6},
-  {n:'P1',t:'Portão 1',p:[-109.6,-6],h:4.6},
-  {n:'P2',t:'Portão 2',p:[-80,100.4],h:5.2},
-  {cota:1,p:[-75,-98],h:1},{cota:1,p:[-53,-48],h:1},{cota:1,p:[-104,-6],h:1},{cota:1,p:[-24,32],h:1},{cota:1,p:[-80,95],h:1},
-];
-
 const VIEWS={
-  overview:{target:[3,0,-2],az:0,tilt:.82,dist:300},
+  capa:{target:[-24,0,-26],az:-.62,tilt:1.13,dist:150},
+  overview:{target:[0,0,-6],az:-.35,tilt:.9,dist:262},
+  piscina:{target:[-54,1,-42],az:.62,tilt:1.12,dist:34},
+  catavento:{target:[-11.6,5.5,38.6],az:-1.1,tilt:1.3,dist:34},
   top:{target:[3,0,-1],az:0,tilt:.02,dist:330},
   casa1:{target:[-52,2,-55],az:.55,tilt:1.02,dist:62},
   horta:{target:[-11,2,-70],az:-.35,tilt:1.05,dist:44},
   casas34:{target:[8,1,-22],az:.25,tilt:1.0,dist:58},
   casa2planta:{target:[-25.3,0,16.8],az:-1.908,tilt:.32,dist:36}, // casa 2 sem telhado, na posição do desenho da planta (garagem em cima)
-  casa2:{target:[-19,1,15],az:2.1,tilt:1.2,dist:34}, // de frente: lado leste branco, telheiro, carro e muro (foto 0601)
+  casa2:{target:[-24,1.6,17],az:-1.45,tilt:1.24,dist:35}, // de frente: parede de tábuas e varanda para o gramado
   garagem:{target:[-5,1.5,-16.5],az:-1.15,tilt:1.22,dist:26},
   setores:{target:[74,0,36],az:-.3,tilt:.95,dist:76},
   canil:{target:[66.5,0,26],az:2.6,tilt:.55,dist:36},

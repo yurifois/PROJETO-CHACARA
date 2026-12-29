@@ -3,101 +3,142 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#17241f">
-  <meta name="description" content="Maquete 3D humanizada da Chácara Fênix, construída sobre a ortofoto do drone e georreferenciada no satélite.">
-  <title>Chácara Fênix — Maquete 3D</title>
+  <meta name="theme-color" content="#10211b">
+  <meta name="description" content="Conheça a Chácara Fênix em uma maquete 3D: cinco hectares, quatro casas, piscina, horta e mata, medidos por drone.">
+  <title>Chácara Fênix · Maquete 3D</title>
   <link rel="icon" href="favicon.ico">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <header class="masthead">
-    <a class="wordmark" href="#visao" aria-label="Chácara Fênix, voltar à visão geral">
-      <span class="emblem" aria-hidden="true">✦</span><span>Chácara Fênix</span>
-    </a>
-    <div class="head-actions">
-      <button type="button" id="open-film" class="outline accent" title="Filme renderizado na Unreal Engine 5"><span aria-hidden="true">▶</span> Filme</button>
-      <button type="button" id="open-tour" class="outline accent" title="Caminhada guiada pelo terreno todo"><span aria-hidden="true">⛶</span> Tour virtual</button>
-      <button type="button" id="open-pano" class="outline accent" title="Visita em 360° com imagens da Unreal Engine 5"><span aria-hidden="true">◎</span> Visita 360°</button>
-      <a class="outline" href="chacara-fenix.kmz" download title="Abrir a ortofoto e os setores no Google Earth"><span aria-hidden="true">⌖</span> Google Earth (KMZ)</a>
-      <button type="button" id="fullscreen" class="outline" title="Tela cheia"><span aria-hidden="true">⛶</span> Tela cheia</button>
+<body class="abertura">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-cubo" viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.500v-9L12 3zM4 7.500l8 4.5 8-4.500M12 12v9"/></symbol><symbol id="i-voo" viewBox="0 0 24 24"><path d="M3 11 21 4l-6 17-4-7-8-3zM11 14 21 4"/></symbol><symbol id="i-pes" viewBox="0 0 24 24"><path d="M12 5.500a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM12 8v6l3 7M12 14l-3 7M8 11l4-3 4 3"/></symbol><symbol id="i-volta" viewBox="0 0 24 24"><path d="M12 16c5 0 9-1.8 9-4s-4-4-9-4-9 1.8-9 4c0 1.7 2.4 3.2 6 3.800M7 13.500l2.2 2.300L7 18.2"/></symbol><symbol id="i-filme" viewBox="0 0 24 24"><path d="M8 5.500v13l11-6.5-11-6.500z"/></symbol><symbol id="i-sol" viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2.500v2M12 19.500v2M2.5 12h2M19.5 12h2M5.3 5.300l1.4 1.400M17.3 17.300l1.4 1.400M18.7 5.300l-1.4 1.400M6.7 17.300l-1.4 1.4"/></symbol><symbol id="i-tarde" viewBox="0 0 24 24"><path d="M3 18h18M6 14a6 6 0 0 1 12 0M12 4v2M4.6 7.6 6 9M19.4 7.6 18 9M7 21.500h10"/></symbol><symbol id="i-mais" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-menos" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol><symbol id="i-cheia" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol><symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 8h16M4 16h16"/></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol><symbol id="i-esq" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol><symbol id="i-dir" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol><symbol id="i-planta" viewBox="0 0 24 24"><path d="M3.5 4h17v16h-17zM3.5 12H10M10 4v4.500M10 11.500V15M10 20v-1.500M15 20v-7h5.5"/></symbol><symbol id="i-foto" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM4 16l5-5 4 4 2.5-2.500L20 17M15.5 9.200h.01"/></symbol><symbol id="i-topo" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 10h16M10 4v16"/></symbol><symbol id="i-lado" viewBox="0 0 24 24"><path d="M3 18 21 9v9zM3 21h18"/></symbol><symbol id="i-globo" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></symbol></svg>
+  <main class="viewer" aria-label="Maquete interativa da Chácara Fênix">
+    <div id="stage" class="stage"></div>
+    <div class="veu" aria-hidden="true"></div>
+    <div id="marcas" class="marcas"></div>
+    <div id="tour-fade" class="tour-fade" aria-hidden="true"></div>
+
+    <header class="topo">
+      <a class="marca-nome" href="#inicio" aria-label="Chácara Fênix, voltar ao início">Chácara Fênix</a>
+      <nav class="modos" id="modos" aria-label="Formas de conhecer a chácara">
+        <button type="button" id="open-maquete" aria-current="true"><svg class="i" aria-hidden="true"><use href="#i-cubo"/></svg><span>Maquete 3D</span></button>
+        <button type="button" id="open-passeio"><svg class="i" aria-hidden="true"><use href="#i-foto"/></svg><span>Imagens realistas</span></button>
+        <button type="button" id="open-tour"><svg class="i" aria-hidden="true"><use href="#i-pes"/></svg><span>Tour guiado</span></button>
+        <button type="button" id="open-pano"><svg class="i" aria-hidden="true"><use href="#i-volta"/></svg><span>Fotos 360°</span></button>
+        <button type="button" id="open-film"><svg class="i" aria-hidden="true"><use href="#i-filme"/></svg><span>Filme</span></button>
+      </nav>
+      <div class="topo-dir">
+        <button type="button" id="fullscreen" class="redondo" aria-label="Tela cheia" title="Tela cheia"><svg class="i" aria-hidden="true"><use href="#i-cheia"/></svg></button>
+        <button type="button" id="abre-menu" class="redondo" aria-label="Mais opções" aria-expanded="false" aria-controls="menu" title="Mais opções"><svg class="i" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      </div>
+      <div id="menu" class="menu" hidden>
+        <button type="button" class="linha" id="toggle-labels" role="switch" aria-checked="true"><span>Nomes dos lugares</span><i></i></button>
+        <button type="button" class="linha" id="toggle-sat" role="switch" aria-checked="true"><span>Vizinhança ao redor</span><i></i></button>
+        <button type="button" class="linha" data-vista="desnivel"><span>Ver o desnível do terreno</span></button>
+        <a class="linha" href="chacara-fenix.kmz" download><span>Abrir no Google Earth</span></a>
+        <button type="button" class="linha" id="abre-sobre"><span>Sobre esta maquete</span></button>
+      </div>
+    </header>
+
+    <section class="capa" aria-labelledby="capa-t">
+      <h1 id="capa-t">Cinco hectares de chácara, para andar por dentro.</h1>
+      <p>Quatro casas, piscina, horta e mata, reproduzidas em 3D a partir das fotos do drone.</p>
+      <div class="capa-acoes">
+        <button type="button" id="explorar" class="principal">Explorar a chácara</button>
+        <button type="button" id="capa-tour" class="ligacao">Fazer o tour guiado</button>
+      </div>
+      <div id="loading" class="carga" role="status">Preparando a maquete…</div>
+    </section>
+
+    <aside id="ficha" class="ficha" aria-live="polite">
+      <div class="ficha-topo">
+        <h2 id="ficha-t"></h2>
+        <div class="setas"><button type="button" id="ant" aria-label="Lugar anterior"><svg class="i" aria-hidden="true"><use href="#i-esq"/></svg></button><button type="button" id="prox" aria-label="Próximo lugar"><svg class="i" aria-hidden="true"><use href="#i-dir"/></svg></button></div>
+      </div>
+      <p id="ficha-txt"></p>
+      <dl id="ficha-fatos"></dl>
+      <div id="ficha-acoes" class="ficha-acoes"></div>
+    </aside>
+
+    <div class="base">
+      <nav id="lugares" class="lugares" aria-label="Lugares da chácara"></nav>
     </div>
-  </header>
-  <main>
-    <section class="viewer" aria-label="Maquete interativa 3D">
-      <div id="stage" class="stage"></div>
-      <div id="labels" class="labels" aria-hidden="true"></div>
-      <div id="pins" class="pins"></div>
-      <div id="tour-fade" class="tour-fade" aria-hidden="true"></div>
-      <section id="tour" class="tour" hidden aria-label="Tour virtual">
+    <div class="controles" aria-label="Controles da câmera">
+      <div class="grupo" role="group" aria-label="Luz">
+        <button type="button" data-light="day" aria-pressed="true" title="Luz do dia"><svg class="i" aria-hidden="true"><use href="#i-sol"/></svg><span>Dia</span></button>
+        <button type="button" data-light="gold" aria-pressed="false" title="Luz do fim de tarde"><svg class="i" aria-hidden="true"><use href="#i-tarde"/></svg><span>Fim de tarde</span></button>
+      </div>
+      <div class="grupo" role="group" aria-label="Vista">
+        <button type="button" data-vista="top" title="Ver de cima" aria-label="Ver de cima"><svg class="i" aria-hidden="true"><use href="#i-topo"/></svg></button>
+        <button type="button" id="toggle-walk" aria-pressed="false" title="Caminhar pela chácara" aria-label="Caminhar pela chácara"><svg class="i" aria-hidden="true"><use href="#i-pes"/></svg></button>
+      </div>
+      <div class="grupo" role="group" aria-label="Aproximação">
+        <button type="button" id="zoom-out" title="Afastar" aria-label="Afastar"><svg class="i" aria-hidden="true"><use href="#i-menos"/></svg></button>
+        <button type="button" id="zoom-in" title="Aproximar" aria-label="Aproximar"><svg class="i" aria-hidden="true"><use href="#i-mais"/></svg></button>
+      </div>
+      <button type="button" id="reset" class="bussola" title="Voltar para a visão geral" aria-label="Voltar para a visão geral"><span id="compass-needle"><b>N</b></span></button>
+    </div>
+    <p id="dica" class="dica">Arraste para girar. Role para aproximar.</p>
+    <p id="attribution" class="attribution">Entorno: Esri World Imagery</p>
+
+    <section id="tour" class="tour" hidden aria-label="Tour virtual">
         <div class="tour-card" aria-live="polite">
           <p class="tour-n"></p><h2 class="tour-t"></h2><p class="tour-txt"></p>
         </div>
         <div class="tour-bar">
-          <button type="button" data-t="prev" aria-label="Parada anterior">⏮</button>
-          <button type="button" data-t="play" class="main" aria-pressed="true">❚❚ Pausar</button>
-          <button type="button" data-t="next" aria-label="Próxima parada">⏭</button>
+          <button type="button" data-t="prev" aria-label="Parada anterior"><svg class="i" aria-hidden="true"><use href="#i-esq"/></svg></button>
+          <button type="button" data-t="play" class="main" aria-pressed="true">Pausar</button>
+          <button type="button" data-t="next" aria-label="Próxima parada"><svg class="i" aria-hidden="true"><use href="#i-dir"/></svg></button>
           <button type="button" data-t="speed" title="Velocidade da caminhada">1×</button>
           <button type="button" data-t="list" aria-haspopup="true">Paradas</button>
           <button type="button" data-t="exit">Sair</button>
         </div>
         <div class="tour-list" hidden></div>
-        <p class="tour-help">Arraste para olhar em volta · W A S D para andar livre (o tour pausa) · ▶ continua</p>
+        <p class="tour-help">Arraste para olhar em volta. Use W A S D para sair andando</p>
       </section>
-      <div id="walk-pad" class="walk-pad" hidden aria-label="Controles do modo caminhar">
-        <p>Caminhar · W A S D ou setas · arraste para olhar · Shift corre</p>
+    <div id="walk-pad" class="walk-pad" hidden aria-label="Controles do modo caminhar">
+        <p>Ande com W A S D ou as setas. Arraste para olhar.</p>
         <div class="pad"><button type="button" data-move="tl" aria-label="Virar à esquerda">↶</button><button type="button" data-move="f" aria-label="Andar para frente">▲</button><button type="button" data-move="tr" aria-label="Virar à direita">↷</button>
         <button type="button" data-move="l" aria-label="Passo à esquerda">◀</button><button type="button" data-move="b" aria-label="Andar para trás">▼</button><button type="button" data-move="r" aria-label="Passo à direita">▶</button></div>
         <button type="button" data-exit class="exit">Sair</button>
       </div>
-      <div id="pano" class="overlay pano" hidden role="dialog" aria-label="Visita em 360°">
+    <div id="pano" class="overlay pano" hidden role="dialog" aria-label="Visita em 360°">
         <div id="pano-stage" class="pano-stage"></div>
         <div class="overlay-head"><h2 id="pano-title">Visita 360°</h2><button type="button" id="pano-close" class="close" aria-label="Fechar a visita 360°">×</button></div>
         <p id="pano-loading" class="loading">Carregando a imagem 360°…</p>
-        <p class="pano-hint">Arraste para olhar em volta · role para aproximar · imagem renderizada na Unreal Engine 5</p>
+        <p class="pano-hint">Arraste para olhar em volta</p>
         <nav id="pano-list" class="pano-list" aria-label="Pontos da visita 360°"></nav>
       </div>
-      <div id="film" class="overlay film" hidden role="dialog" aria-label="Filme da Chácara Fênix">
-        <div class="overlay-head"><h2>Filme · Unreal Engine 5</h2><button type="button" id="film-close" class="close" aria-label="Fechar o filme">×</button></div>
+    <div id="film" class="overlay film" hidden role="dialog" aria-label="Filme da Chácara Fênix">
+        <div class="overlay-head"><h2>Filme</h2><button type="button" id="film-close" class="close" aria-label="Fechar o filme">×</button></div>
         <video controls playsinline preload="none" poster="filme-capa.jpg"></video>
       </div>
-      <div id="loading" class="loading" role="status">Carregando a maquete…</div>
-      <button id="fullscreen-exit" class="fullscreen-exit" type="button" title="Sair da tela cheia" aria-label="Sair da tela cheia">×</button>
-      <div class="tools" aria-label="Controles da câmera">
-        <button id="zoom-in" type="button" title="Aproximar" aria-label="Aproximar">+</button>
-        <button id="zoom-out" type="button" title="Afastar" aria-label="Afastar">−</button>
-        <button id="reset" type="button" title="Visão geral" aria-label="Visão geral">↺</button>
-      </div>
-      <div class="compass" title="Norte geográfico" aria-hidden="true"><div id="compass-needle" class="needle"><span>N</span></div></div>
-      <div class="switches" aria-label="Opções da cena">
-        <button type="button" id="toggle-sat" aria-pressed="true">Satélite no entorno</button>
-        <button type="button" id="toggle-walk" aria-pressed="false" title="Andar pela chácara na altura dos olhos">Caminhar</button>
-        <button type="button" id="toggle-labels" aria-pressed="true">Rótulos</button>
-        <span class="sep"></span>
-        <button type="button" data-light="day" aria-pressed="true">Dia</button>
-        <button type="button" data-light="gold" aria-pressed="false">Fim de tarde</button>
-      </div>
-      <p class="hint">Arraste para girar · role para aproximar · segure a roda (ou botão direito) para mover</p>
-      <p id="attribution" class="attribution">Entorno: Esri World Imagery · Lote: ortofoto do drone (dez/2026)</p>
-    </section>
-    <nav id="areas" class="areas" aria-label="Vistas da chácara">
-      <button type="button" data-view="overview" aria-pressed="true">Visão geral</button>
-      <button type="button" data-view="top" aria-pressed="false">Vista superior</button>
-      <button type="button" data-view="casa1" aria-pressed="false">1 · Casa 1 e piscina</button>
-      <button type="button" data-view="horta" aria-pressed="false">Horta hidropônica</button>
-      <button type="button" data-view="casas34" aria-pressed="false">3 e 4 · Casas e lavanderia</button>
-      <button type="button" data-view="garagem" aria-pressed="false">3 · Garagem da casa 3</button>
-      <button type="button" data-view="casa2" aria-pressed="false">2 · Casa 2</button>
-      <button type="button" data-view="casa2planta" aria-pressed="false">2 · Casa 2 por dentro (planta)</button>
-      <button type="button" data-view="setores" aria-pressed="false">5 · Caseiro e depósitos</button>
-      <button type="button" data-view="canil" aria-pressed="false">6 · Canil</button>
-      <button type="button" data-view="galinheiro" aria-pressed="false">7 · Galinheiro</button>
-      <button type="button" data-view="portao1" aria-pressed="false">Portão 1</button>
-      <button type="button" data-view="portao2" aria-pressed="false">Portão 2</button>
-      <button type="button" data-view="cerca" aria-pressed="false">Cerca viva</button>
-      <button type="button" data-view="desnivel" aria-pressed="false">Desnível 5,1 m</button>
-    </nav>
-    <footer>Terreno, caminhos, gramado e copas reproduzidos da ortofoto do drone a 272 m, georreferenciada no satélite (15°44′17″S 47°42′33″W). Lote ≈ 248 × 204 m. Construções medidas pela vista superior; alturas, acabamentos e o portão 2 (6 × 4 m) são estimados até a chegada das plantas. Pessoas e animais: Microsoft Rocketbox (MIT). Carros: Karol Miklas, Denis Petrushin, KrStolorz, soujagah, ALEX .STD (CC BY 4.0, modificados) · <a href="modelo/CREDITOS.md">créditos</a>.</footer>
   </main>
+  <dialog id="sobre" class="sobre">
+    <h2>Sobre esta maquete</h2>
+    <p>O terreno, os caminhos e a posição das árvores vêm da foto aérea do drone, tirada a 272 m e ajustada ao mapa de satélite. O lote tem cerca de 248 × 204 m.</p>
+    <p>As construções foram medidas pela foto aérea e modeladas pelas fotos de perto. Alturas, acabamentos e o portão 2 são estimados até a chegada das plantas.</p>
+    <p class="mini">Entorno: Esri World Imagery. Pessoas e animais: Microsoft Rocketbox (MIT). Carros: Karol Miklas, Denis Petrushin, KrStolorz, soujagah, ALEX .STD (CC BY 4.0, modificados). <a href="modelo/CREDITOS.md">Todos os créditos</a></p>
+    <form method="dialog"><button class="principal">Fechar</button></form>
+  </dialog>
+  <section id="passeio" class="passeio" hidden role="dialog" aria-modal="true" aria-label="Passeio realista pela chácara">
+    <div class="ps-palco">
+      <div class="ps-img"></div><div class="ps-img"></div>
+      <video muted playsinline preload="auto" aria-hidden="true"></video>
+      <canvas aria-hidden="true"></canvas>
+      <div class="ps-pinos"></div>
+    </div>
+    <div class="ps-topo"><div class="ps-horas" role="group" aria-label="Hora do dia"></div><button type="button" class="ps-fechar" aria-label="Fechar o passeio">×</button></div>
+    <button type="button" class="ps-pular">Pular voo</button>
+    <div class="ps-base">
+      <div class="ps-linha">
+        <div class="ps-card" aria-live="polite"><p class="ps-n"></p><h2 class="ps-t"></h2><p class="ps-txt"></p></div>
+        <div class="ps-setas"><button type="button" class="ps-ant" aria-label="Parada anterior">←</button><button type="button" class="ps-prox" aria-label="Próxima parada">→</button></div>
+      </div>
+      <nav class="ps-lista" aria-label="Paradas do passeio"></nav>
+    </div>
+    <p class="ps-dica">↔ Arraste para girar</p>
+    <p class="ps-nota">Imagens ilustrativas em 3D</p>
+  </section>
   <script type="module" src="app.js"></script>
 </body>
 </html>
